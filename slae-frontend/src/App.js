@@ -1,18 +1,22 @@
+import i18n from './i18n';
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { PieChart, Pie, Cell, ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { UploadCloud, AlertTriangle, ShieldCheck, Info, BookOpen } from 'lucide-react';
 
 export default function App() {
   const [view, setView] = useState('upload');
-  const [loadingText, setLoadingText] = useState('');
+  const [loadingTextKey, setLoadingTextKey] = useState('');
   const [analysisData, setAnalysisData] = useState(null);
-  const [language, setLanguage] = useState('EN');
+  
+  const { t, i18n } = useTranslation();
+  const language = i18n.language || 'EN';
 
   const handleUpload = () => {
     setView('loading');
-    setLoadingText(language === 'EN' ? 'Decompiling Legal Syntax...' : 'कानूनी वाक्यविन्यास को डिकंपाइल किया जा रहा है...');
+    setLoadingTextKey('dashboard.loadingDecompile');
     setTimeout(() => {
-      setLoadingText(language === 'EN' ? 'Running Monte Carlo Stochastic Simulations (10,000 iterations)...' : 'मोंटे कार्लो स्टोकेस्टिक सिमुलेशन चल रहा है (10,000 पुनरावृत्ति)...');
+      setLoadingTextKey('dashboard.loadingMonteCarlo');
       fetch('http://localhost:8080/api/analyze')
         .then(res => res.json())
         .then(data => {
@@ -22,12 +26,14 @@ export default function App() {
     }, 3000);
   };
 
-  // The Reusable Language Toggle Component
-  const LanguageToggle = () => (
+ const LanguageToggle = () => (
     <div className="flex items-center gap-3 bg-gray-800 p-2 rounded-lg border border-gray-700 shadow-lg">
       <span className={`text-sm font-bold ${language === 'EN' ? 'text-blue-400' : 'text-gray-500'}`}>EN</span>
       <button 
-        onClick={() => setLanguage(language === 'EN' ? 'HI' : 'EN')}
+        onClick={() => {
+          const newLang = language === 'EN' ? 'HI' : 'EN';
+          i18n.changeLanguage(newLang);
+        }}
         className="w-12 h-6 bg-gray-700 rounded-full relative flex items-center px-1 cursor-pointer transition-colors"
       >
         <div className={`w-4 h-4 bg-blue-500 rounded-full transition-transform ${language === 'HI' ? 'translate-x-6' : ''}`}></div>
@@ -43,10 +49,10 @@ export default function App() {
         <div onClick={handleUpload} className="border-2 border-dashed border-gray-500 p-20 rounded-xl cursor-pointer hover:border-blue-400 transition-colors flex flex-col items-center">
           <UploadCloud size={64} className="text-gray-400 mb-4" />
           <h2 className="text-2xl font-bold mb-2">
-            {language === 'EN' ? 'Upload Insurance Policy PDF' : 'बीमा पॉलिसी पीडीएफ अपलोड करें'}
+            {t('dashboard.uploadTitle')}
           </h2>
           <p className="text-gray-500">
-            {language === 'EN' ? 'Click to simulate Axis Max Life document processing' : 'एक्सिस मैक्स लाइफ दस्तावेज़ विश्लेषण शुरू करने के लिए क्लिक करें'}
+            {t('dashboard.uploadSubtitle')}
           </p>
         </div>
       </div>
@@ -58,7 +64,7 @@ export default function App() {
       <div className="min-h-screen bg-gray-900 flex items-center justify-center text-white">
         <div className="text-center">
           <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <h2 className="text-xl font-mono text-blue-400">{loadingText}</h2>
+          <h2 className="text-xl font-mono text-blue-400">{t(loadingTextKey)}</h2>
         </div>
       </div>
     );
@@ -68,21 +74,16 @@ export default function App() {
     <div className="min-h-screen bg-gray-900 text-white p-8">
       <header className="mb-8 border-b border-gray-700 pb-4 flex justify-between items-end">
         <div>
-          <h1 className="text-3xl font-bold text-blue-400">
-            {language === 'EN' ? 'SLAE Arbitration Dashboard' : 'SLAE मध्यस्थता डैशबोर्ड'}
-          </h1>
-          <p className="text-gray-400">
-            {language === 'EN' ? 'True Expected Value (TEV) & Threat Matrix' : 'सही अपेक्षित मूल्य (TEV) और खतरा मैट्रिक्स'}
-          </p>
+          <h1 className="text-3xl font-bold text-blue-400">{t('dashboard.title')}</h1>
+          <p className="text-gray-400">{t('dashboard.subtitle')}</p>
         </div>
         <LanguageToggle />
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-        {/* TEV Score Module */}
         <div className="bg-gray-800 p-6 rounded-xl col-span-1 flex flex-col items-center border border-gray-700 shadow-lg">
           <h3 className="text-xl font-semibold mb-4 w-full text-left">
-            {language === 'EN' ? 'TEV Score' : 'TEV स्कोर'}
+            {t('dashboard.tevTitle')}
           </h3>
           <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -101,29 +102,24 @@ export default function App() {
           
           <div className="mt-6 bg-gray-900 p-4 rounded-lg border border-gray-700">
             <p className="text-red-400 font-medium text-sm mb-2 text-center border-b border-gray-700 pb-2">
-              {language === 'EN' 
-                ? 'Your marketed coverage is reduced by 16% due to conditional clauses.' 
-                : 'सशर्त खंडों के कारण आपका विपणन कवरेज 16% तक कम हो गया है।'}
+              {t('dashboard.reductionText')}
             </p>
             <p className="text-gray-400 text-xs text-justify">
               <span className="font-bold text-gray-300">
-                {language === 'EN' ? 'What does this mean? ' : 'इसका क्या मतलब है? '}
+                {t('dashboard.whatDoesThisMean')}
               </span> 
-              {language === 'EN' 
-                ? 'For example, if your policy advertises a ₹1,00,00,000 payout, our 10,000 Monte Carlo simulations indicate that hidden clauses statistically reduce your actual expected payout to just ₹84,00,000.'
-                : 'उदाहरण के लिए, यदि आपकी पॉलिसी ₹1,00,00,000 के भुगतान का विज्ञापन करती है, तो हमारे 10,000 मोंटे कार्लो सिमुलेशन संकेत देते हैं कि छिपे हुए खंड सांख्यिकीय रूप से आपके वास्तविक अपेक्षित भुगतान को केवल ₹84,00,000 तक कम कर देते हैं।'}
+              {t('dashboard.tevExplanation')}
             </p>
           </div>
         </div>
 
-        {/* Vulnerabilities Module */}
         <div className="bg-gray-800 p-6 rounded-xl col-span-1 lg:col-span-2 border border-gray-700 shadow-lg">
           <h3 className="text-xl font-semibold mb-6 border-b border-gray-700 pb-2">
-            {language === 'EN' ? 'Identified Vulnerabilities' : 'पहचानी गई कमजोरियां'}
+            {t('dashboard.vulnTitle')}
           </h3>
           <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
             {analysisData.threats.map((threat) => {
-              const content = threat[language]; // Dynamically pull EN or HI data
+              const content = threat[language] || threat['EN'];
               
               return (
                 <div key={threat.id} className="bg-gray-900 p-5 rounded-lg border border-gray-700 shadow-md">
@@ -146,7 +142,7 @@ export default function App() {
                     <BookOpen size={18} className="text-blue-400 flex-shrink-0 mt-0.5" />
                     <p className="text-sm text-gray-300 leading-relaxed">
                       <span className="font-semibold text-blue-400">
-                        {language === 'EN' ? 'Layman Translation: ' : 'आम आदमी के लिए अनुवाद: '}
+                        {t('dashboard.laymanTranslation')}
                       </span> 
                       {content.laymanTranslation}
                     </p>
@@ -155,7 +151,7 @@ export default function App() {
                   <div className="mt-2 flex items-center gap-3 text-yellow-400 bg-yellow-900/10 p-3 rounded-md border border-yellow-700/30">
                     <ShieldCheck size={20} className="flex-shrink-0" />
                     <span className="font-medium text-sm">
-                      {language === 'EN' ? 'Action Plan: ' : 'कार्य योजना: '} 
+                      {t('dashboard.actionPlan')}
                       {content.action}
                     </span>
                   </div>
@@ -166,16 +162,13 @@ export default function App() {
         </div>
       </div>
 
-      {/* Bottom Row: Temporal Decay Graph */}
       <div className="bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-lg mt-8">
         <div className="mb-6 border-b border-gray-700 pb-2">
           <h3 className="text-xl font-semibold">
-            {language === 'EN' ? 'Temporal Clause Decay Analysis' : 'अस्थायी खंड क्षय विश्लेषण'}
+            {t('dashboard.graphTitle')}
           </h3>
           <p className="text-sm text-gray-400 mt-1">
-            {language === 'EN' 
-              ? 'Visualizing how clause risk diminishes over the policy tenure (e.g., Section 45 Incontestability protection activating after Year 3).'
-              : 'यह कल्पना करना कि पॉलिसी अवधि के दौरान क्लॉज जोखिम कैसे कम हो जाता है (उदा., वर्ष 3 के बाद धारा 45 निर्विवाद सुरक्षा सक्रिय होना)।'}
+            {t('dashboard.graphSubtitle')}
           </p>
         </div>
         <div className="h-72 w-full">
@@ -188,7 +181,7 @@ export default function App() {
                 </linearGradient>
               </defs>
               <XAxis dataKey="year" stroke="#9ca3af" />
-              <YAxis stroke="#9ca3af" label={{ value: language === 'EN' ? 'Risk Probability (%)' : 'जोखिम संभावना (%)', angle: -90, position: 'insideLeft', fill: '#9ca3af' }} />
+              <YAxis stroke="#9ca3af" label={{ value: t('dashboard.yAxis'), angle: -90, position: 'insideLeft', fill: '#9ca3af' }} />
               <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
               <Tooltip contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', color: '#fff' }} />
               <Area type="monotone" dataKey="risk" stroke="#ef4444" fillOpacity={1} fill="url(#colorRisk)" />
@@ -197,14 +190,11 @@ export default function App() {
         </div>
       </div>
 
-      {/* Academic Footer */}
       <footer className="mt-12 pt-6 border-t border-gray-700 text-center text-gray-500 text-sm flex flex-col gap-1">
-        <p>©Stochastic Linguistic Arbitrage Engine (SLAE). All Rights Reserved.</p>
-        <p>Developed by: <strong>Snehal Jain</strong> | MBA Tech (MBA in Computer Engineering and Technology Management) | SVKM's NMIMS Indore</p>
-        
-        <p>Contact: snehal.jain149@nmims.in</p>
+        <p>© 2026 Stochastic Linguistic Arbitrage Engine (SLAE). All Rights Reserved.</p>
+        <p>Developed by: <strong>Snehal Jain</strong> | MBA Tech (B.Tech CSE & MS CE) | SVKM's NMIMS Indore</p>
+        <p>Contact: snehal.jain@nmims.edu.in</p>
       </footer>
-
     </div>
   );
 }

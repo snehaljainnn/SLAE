@@ -1,0 +1,20 @@
+{
+  "dashboard": {
+    "title": "SLAE Arbitration Dashboard",
+    "subtitle": "True Expected Value (TEV) & Threat Matrix",
+    "tevTitle": "TEV Score",
+    "reductionText": "Your marketed coverage is reduced by 16% due to conditional clauses.",
+    "whatDoesThisMean": "What does this mean? ",
+    "tevExplanation": "For example, if your policy advertises a ₹1,00,00,000 payout, our 10,000 Monte Carlo simulations indicate that hidden clauses statistically reduce your actual expected payout to just ₹84,00,000.",
+    "uploadTitle": "Upload Insurance Policy PDF",
+    "uploadSubtitle": "Click to simulate Axis Max Life document processing",
+    "loadingDecompile": "Decompiling Legal Syntax...",
+    "loadingMonteCarlo": "Running Monte Carlo Stochastic Simulations (10,000 iterations)...",
+    "vulnTitle": "Identified Vulnerabilities",
+    "laymanTranslation": "Layman Translation: ",
+    "actionPlan": "Action Plan: ",
+    "graphTitle": "Temporal Clause Decay Analysis",
+    "graphSubtitle": "Visualizing how clause risk diminishes over the policy tenure (e.g., Section 45 Incontestability protection activating after Year 3).",
+    "yAxis": "Risk Probability (%)"
+  }
+}
