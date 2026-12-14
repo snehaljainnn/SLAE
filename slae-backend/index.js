@@ -1,86 +1,201 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import './index.css';
-import './i18n';
-import App from './App';
-
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const multer = require('multer');
+
+const { extractAndChunkPolicy, retrieveRiskChunks } = require('./src/ingestion/pdfChunker');
+const { extractDeterministically } = require('./src/ingestion/deterministicExtractor');
+const { generateStructuredJSON } = require('./src/llm/router');
+const { PolicyExtractionSchema } = require('./src/llm/schemas');
+const { EXTRACTION_SYSTEM_PROMPT } = require('./src/llm/prompts');
+const { translateAnalysisPayload } = require('./src/llm/translator');
+const { analyzePolicyStylometry } = require('./src/engine/stylometry');
+const { runMonteCarloEngine } = require('./src/engine/monteCarlo');
+const { recommendCountermeasures, simulateCountermeasureBundle } = require('./src/recommender/ranker');
+
 const app = express();
-
 app.use(cors());
+app.use(express.json({ limit: '2mb' }));
 
-app.get('/api/analyze', (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 } // 15 MB cap matching frontend MAX_FILE_SIZE
+});
+
+function parsePolicyContext(body = {}) {
+  const sumInsured = Math.max(50000, Math.min(50000000, Number(body.sumInsured) || 500000));
+  const policyAgeYears = Math.max(18, Math.min(99, Number(body.policyAgeYears) || 35));
+  const hasPed = body.hasPed === true || body.hasPed === 'true' || body.hasPed === '1';
+  const maxBudgetInr =
+    body.maxBudgetInr && Number(body.maxBudgetInr) > 0 ? Number(body.maxBudgetInr) : undefined;
+
+  return { sumInsured, policyAgeYears, hasPed, maxBudgetInr };
+}
+
+// Health check for Render / Railway deployment probes
+app.get('/api/health', (req, res) => {
   res.json({
-    tevScore: 84,
-    threats: [
-      { 
-        id: 1, 
-        clause: "Section 3.3", 
-        EN: {
-          name: "Surrender Value Haircut", 
-          severity: "Severe Financial Penalty", 
-          tagExplanation: "You lose a massive chunk of your own money if you cancel early.",
-          laymanTranslation: "A 'haircut' means the insurance company keeps a large percentage of the money you paid them. If you cancel this policy early, they apply a 70% baseline multiplier, meaning you instantly forfeit 30% of your total paid premiums.",
-          action: "Switch to term policy if loan < 3 yrs" 
-        },
-        HI: {
-          name: "सरेंडर वैल्यू कटौती", 
-          severity: "भारी वित्तीय दंड", 
-          tagExplanation: "यदि आप जल्दी रद्द करते हैं तो आप अपना बहुत सारा पैसा खो देते हैं।",
-          laymanTranslation: "इसका मतलब है कि बीमा कंपनी आपके द्वारा दिए गए पैसे का एक बड़ा हिस्सा रख लेती है। यदि आप इसे जल्दी रद्द करते हैं, तो वे 70% कटौती लागू करते हैं, जिसका अर्थ है कि आप तुरंत अपने कुल भुगतान किए गए प्रीमियम का 30% खो देते हैं।",
-          action: "यदि ऋण 3 वर्ष से कम है तो टर्म पॉलिसी में बदलें" 
-        }
-      },
-      { 
-        id: 2, 
-        clause: "Section 9.3", 
-        EN: {
-          name: "Coverage Blackout Period", 
-          severity: "Conditional Claim Denial", 
-          tagExplanation: "The insurer has legal grounds to refuse your claim entirely.",
-          laymanTranslation: "This is a trapdoor. For the first year of your policy, the insurance company will completely deny coverage for specific circumstances (like suicide or specific illnesses). You are paying for coverage you cannot fully use right now.",
-          action: "Execute Free Look cancellation (15–30 day window)" 
-        },
-        HI: {
-          name: "कवरेज ब्लैकआउट अवधि", 
-          severity: "सशर्त दावा अस्वीकृति", 
-          tagExplanation: "बीमाकर्ता के पास आपके दावे को पूरी तरह से अस्वीकार करने का कानूनी अधिकार है।",
-          laymanTranslation: "यह एक जाल है। आपकी पॉलिसी के पहले वर्ष के लिए, बीमा कंपनी विशिष्ट परिस्थितियों (जैसे आत्महत्या या विशिष्ट बीमारियों) के लिए कवरेज से पूरी तरह इनकार कर देगी। आप उस कवरेज के लिए भुगतान कर रहे हैं जिसका आप अभी पूरी तरह से उपयोग नहीं कर सकते।",
-          action: "फ्री लुक रद्दीकरण निष्पादित करें (15-30 दिन की विंडो)" 
-        }
-      },
-      { 
-        id: 3, 
-        clause: "Section 9.6", 
-        EN: {
-          name: "Utmost Good Faith Trap", 
-          severity: "High Incontestability Risk", 
-          tagExplanation: "Past medical history can be used against you to cancel the policy.",
-          laymanTranslation: "'Incontestability' means the period where the insurer can investigate your past. If they find even a tiny, accidental mistake in your medical history during the first 3 years, they have the legal right to cancel your policy completely and keep all your money.",
-          action: "Verify all medical declarations are accurate" 
-        },
-        HI: {
-          name: "परम सद्भाव जाल", 
-          severity: "उच्च निर्विवाद जोखिम", 
-          tagExplanation: "पॉलिसी को रद्द करने के लिए आपके पिछले मेडिकल इतिहास का उपयोग आपके खिलाफ किया जा सकता है।",
-          laymanTranslation: "'निर्विवाद' का अर्थ वह अवधि है जहां बीमाकर्ता आपके अतीत की जांच कर सकता है। यदि उन्हें पहले 3 वर्षों के दौरान आपके चिकित्सा इतिहास में एक छोटी सी, आकस्मिक गलती भी मिलती है, तो उन्हें आपकी पॉलिसी को पूरी तरह से रद्द करने और आपके सारे पैसे रखने का कानूनी अधिकार है।",
-          action: "सत्यापित करें कि सभी चिकित्सा घोषणाएं 100% सटीक हैं" 
-        }
-      }
-    ],
-    riskCurve: [
-      { year: "Year 1", risk: 95 },
-      { year: "Year 2", risk: 80 },
-      { year: "Year 3", risk: 75 },
-      { year: "Year 4", risk: 15 }, 
-      { year: "Year 10", risk: 12 },
-      { year: "Year 20", risk: 5 },
-    ]
+    status: 'ok',
+    service: 'SLAE Production Engine',
+    timestamp: new Date().toISOString()
   });
 });
 
-const PORT = 8080;
-app.listen(PORT, () => console.log(`SLAE Backend running on port ${PORT}`));
+/**
+ * POST /api/analyze
+ * Full-PDF Hybrid RAG -> Schema-Validated Extraction -> Stylometry ->
+ * Parameterized Monte Carlo Salvage -> 3-Stage Counterfactual Recommender.
+ */
+app.post('/api/analyze', upload.single('policyDocument'), async (req, res) => {
+  const startTime = Date.now();
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No PDF file uploaded under field policyDocument.' });
+    }
+
+    const policyContext = parsePolicyContext(req.body);
+
+    // 1. Full-PDF Extraction & Legal Section Chunking
+    const { fullText, numPages, chunks } = await extractAndChunkPolicy(req.file.buffer);
+
+    // 2. Hybrid Lexical + Dense Vector Risk Retrieval
+    const topChunks = await retrieveRiskChunks(chunks, { topK: 14 });
+    const contextBlock = topChunks
+      .map((c) => `--- [Chunk ${c.chunkId} | Page ${c.pageNumber} | Score ${c.retrievalScore}] ---\n${c.text}`)
+      .join('\n\n');
+
+    // 3. Multi-Provider Hedged Extraction with Strict Zod Validation
+    const { data: extracted, meta } = await generateStructuredJSON({
+      systemInstruction: EXTRACTION_SYSTEM_PROMPT,
+      contents: `Extract all material policy traps from these retrieved sections:\n\n${contextBlock}`,
+      schema: PolicyExtractionSchema,
+      tier: 'extraction',
+      fallbackFn: () => extractDeterministically(topChunks, fullText)
+    });
+
+    // 4. Deterministic Stylometry & Linguistic Obfuscation Index (Eq. 1)
+    const stylometry = analyzePolicyStylometry(fullText);
+
+    // 5. Calibrated Baseline Monte Carlo Salvage Simulation (Eqs. 2 & 3)
+    const baseline = runMonteCarloEngine({
+      threats: extracted.threats,
+      policyType: extracted.policyType,
+      obfuscationIndex: stylometry.obfuscationIndex,
+      policyContext
+    });
+
+    // 6. 3-Stage Counterfactual Countermeasure Recommender (Eq. 4)
+    const { countermeasures, topBundleSummary } = await recommendCountermeasures({
+      threats: extracted.threats,
+      policyType: extracted.policyType,
+      obfuscationIndex: stylometry.obfuscationIndex,
+      policyContext,
+      baselineSimulation: baseline
+    });
+
+    const latencyMs = Date.now() - startTime;
+
+    res.json({
+      // Backward-compatible core fields for existing ClassicDashboard
+      tevScore: baseline.tevScore,
+      threats: extracted.threats,
+      riskCurve: baseline.riskCurve,
+
+      // Extended actuarial, stylometric, and counterfactual payload
+      policyType: extracted.policyType,
+      insurerName: extracted.insurerName,
+      numPages,
+      totalChunks: chunks.length,
+      policyContext,
+      stylometry,
+      baselineMetrics: {
+        rawTev: baseline.rawTev,
+        meanSalvageRatio: baseline.meanSalvageRatio,
+        expectedClaimBenchmarkInr: baseline.expectedClaimBenchmarkInr,
+        expectedSalvageInr: baseline.expectedSalvageInr,
+        cvar95Inr: baseline.cvar95Inr,
+        sumInsured: baseline.sumInsured
+      },
+      countermeasures,
+      topBundleSummary,
+      meta: {
+        modelUsed: meta.modelUsed,
+        latencyMs
+      }
+    });
+  } catch (error) {
+    console.error('[SLAE /api/analyze Error]:', error);
+    res.status(500).json({ error: `Analysis Pipeline Failed: ${error.message}` });
+  }
+});
+
+/**
+ * POST /api/simulate-bundle
+ * Re-runs CRN Monte Carlo locally (<20ms) when user toggles countermeasures in the UI.
+ */
+app.post('/api/simulate-bundle', (req, res) => {
+  try {
+    const {
+      threats = [],
+      selectedIds = [],
+      policyType = 'health',
+      obfuscationIndex = 0.45,
+      policyContext = {}
+    } = req.body || {};
+
+    if (!Array.isArray(threats) || !Array.isArray(selectedIds)) {
+      return res.status(400).json({ error: 'threats and selectedIds arrays are required.' });
+    }
+
+    const cleanContext = parsePolicyContext(policyContext);
+    const baselineSimulation = runMonteCarloEngine({
+      threats,
+      policyType,
+      obfuscationIndex: Number(obfuscationIndex) || 0.45,
+      policyContext: cleanContext
+    });
+
+    const bundleResult = simulateCountermeasureBundle({
+      threats,
+      selectedIds,
+      policyType,
+      obfuscationIndex: Number(obfuscationIndex) || 0.45,
+      policyContext: cleanContext,
+      baselineSimulation
+    });
+
+    res.json(bundleResult);
+  } catch (error) {
+    console.error('[SLAE /api/simulate-bundle Error]:', error);
+    res.status(500).json({ error: `Simulation Failed: ${error.message}` });
+  }
+});
+
+/**
+ * POST /api/translate
+ * Decoupled on-demand localization into HI, MR, or GU.
+ */
+app.post('/api/translate', async (req, res) => {
+  try {
+    const { targetLang, threats = [], countermeasures = [] } = req.body || {};
+    if (!targetLang) {
+      return res.status(400).json({ error: 'targetLang (HI, MR, or GU) is required.' });
+    }
+
+    const translated = await translateAnalysisPayload({
+      targetLang,
+      threats,
+      countermeasures
+    });
+
+    res.json(translated);
+  } catch (error) {
+    console.error('[SLAE /api/translate Error]:', error);
+    res.status(500).json({ error: `Translation Failed: ${error.message}` });
+  }
+});
+
+const PORT = process.env.PORT || 8080;
+app.listen(PORT, () => {
+  console.log(`SLAE Production Backend running on port ${PORT}`);
+});
