@@ -1,200 +1,1336 @@
-import i18n from './i18n';
-import React, { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { PieChart, Pie, Cell, ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
-import { UploadCloud, AlertTriangle, ShieldCheck, Info, BookOpen } from 'lucide-react';
+import React, { useRef, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 
-export default function App() {
-  const [view, setView] = useState('upload');
-  const [loadingTextKey, setLoadingTextKey] = useState('');
-  const [analysisData, setAnalysisData] = useState(null);
-  
-  const { t, i18n } = useTranslation();
-  const language = i18n.language || 'EN';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  UploadCloud,
+  FileText,
+  ShieldCheck,
+  Sparkles,
+  Leaf,
+  Globe2,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  ChevronDown,
+  RefreshCw,
+  LockKeyhole,
+  BookOpen,
+  Info,
+  Mail,
+  TrendingDown,
+} from "lucide-react";
 
-  const handleUpload = () => {
-    setView('loading');
-    setLoadingTextKey('dashboard.loadingDecompile');
-    setTimeout(() => {
-      setLoadingTextKey('dashboard.loadingMonteCarlo');
-      fetch('http://localhost:8080/api/analyze')
-        .then(res => res.json())
-        .then(data => {
-          setAnalysisData(data);
-          setView('dashboard');
-        });
-    }, 3000);
-  };
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+  Tooltip,
+  Legend,
+} from "recharts";
 
- const LanguageToggle = () => (
-    <div className="flex items-center gap-3 bg-gray-800 p-2 rounded-lg border border-gray-700 shadow-lg">
-      <span className={`text-sm font-bold ${language === 'EN' ? 'text-blue-400' : 'text-gray-500'}`}>EN</span>
-      <button 
-        onClick={() => {
-          const newLang = language === 'EN' ? 'HI' : 'EN';
-          i18n.changeLanguage(newLang);
-        }}
-        className="w-12 h-6 bg-gray-700 rounded-full relative flex items-center px-1 cursor-pointer transition-colors"
+import PolicyContextBar from "./components/PolicyContextBar";
+import StylometryCard from "./components/StylometryCard";
+import CountermeasurePanel from "./components/CountermeasurePanel";
+import "./App.css";
+
+/* ==========================================================
+   API ENDPOINT RESOLUTION (Supports both root URL & /api/analyze)
+========================================================== */
+
+const RAW_API = process.env.REACT_APP_API_URL || "http://localhost:8080";
+const API_BASE = RAW_API.replace(/\/api\/analyze\/?$/, "").replace(/\/+$/, "");
+
+const ANALYZE_URL = `${API_BASE}/api/analyze`;
+const SIMULATE_BUNDLE_URL = `${API_BASE}/api/simulate-bundle`;
+const TRANSLATE_URL = `${API_BASE}/api/translate`;
+
+const MAX_FILE_SIZE = 15 * 1024 * 1024;
+
+/* ==========================================================
+   UI CHROME TRANSLATIONS
+========================================================== */
+
+const translations = {
+  EN: {
+    aboutNav: "About SLAE",
+    howNav: "How it works",
+    start: "Analyze a policy",
+    eyebrow: "INSURANCE INTELLIGENCE, MADE HUMAN",
+    hero1: "Understand the",
+    hero2: "fine print.",
+    heroDescription:
+      "Insurance shouldn't feel like a guessing game. Discover the conditions behind your coverage, quantify hidden payout haircuts, and simulate actionable countermeasures before making a decision.",
+    explore: "See how it works",
+    aboutEyebrow: "MEET SLAE",
+    aboutTitle: "Clarity, beyond the paperwork.",
+    aboutBody:
+      "SLAE stands for Stochastic Linguistic Arbitrage Engine. It combines clause-aware retrieval, linguistic stylometry, and counterfactual Monte Carlo simulation to identify restrictive clauses and rank countermeasures by salvage value recovered.",
+    howEyebrow: "A SIMPLER PROCESS",
+    howTitle: "Three steps to a clearer policy.",
+    step1: "Share your document",
+    step1Body: "Upload your insurance policy PDF and optional coverage details.",
+    step2: "Quantify hidden traps",
+    step2Body: "Review verified clauses, page citations, and baseline salvage risk.",
+    step3: "Simulate countermeasures",
+    step3Body: "Toggle IRDAI-backed riders and protocols to see real-time risk reduction.",
+    uploadEyebrow: "READY WHEN YOU ARE",
+    uploadTitle: "Let's look at your policy.",
+    uploadBody: "Upload your insurance document and let SLAE quantify the conditions that matter.",
+    drop: "Drop your PDF here",
+    browse: "or click to choose a file",
+    fileInfo: "PDF format · Maximum 15 MB",
+    privacy: "Your document is processed securely by the SLAE analysis engine.",
+    loadingEyebrow: "ANALYSIS IN PROGRESS",
+    loadingTitle: "Looking beyond the headlines.",
+    loadingBody: "SLAE is indexing clauses, running 10,000 Monte Carlo trials, and ranking countermeasures.",
+    loadingFile: "Document being analyzed",
+    dashboardHeading: "Policy Safety Dashboard",
+    dashboardSubtitle: "Calibrated salvage valuation & prescriptive countermeasure simulator.",
+    safety: "True Expected Value",
+    findings: "The Traps We Found",
+    plain: "In plain English:",
+    means: "What this means:",
+    protect: "Immediate safeguard:",
+    why: "Technical mechanism:",
+    scoreMessage: "Baseline policy salvage score:",
+    scoreExplanation:
+      "This score combines Monte Carlo expected claim recovery across policy years with the document's Linguistic Obfuscation Index.",
+    scoreFollowup:
+      "Toggle any recommended countermeasure on the right to simulate how much salvage value you recover and watch the green curve compress risk below.",
+    timeline: "Baseline vs. Mitigated Risk Timeline",
+    timelineDesc: "Compare unmitigated clause risk (terracotta) against your selected countermeasures (forest green).",
+    riskValue: "Baseline Risk",
+    mitigatedRiskValue: "Mitigated Risk",
+    chartNote: "Generated from 10,000 Common-Random-Number Monte Carlo claim simulations per policy horizon.",
+    high: "High",
+    medium: "Medium",
+    low: "Low",
+    risk: "Risk",
+    noFindings: "No restrictive policy conditions were returned.",
+    another: "Analyze another policy",
+    footerLine: "Making complex insurance language easier to understand.",
+    developed: "Developed & Designed by",
+    role: "MBA Tech · 3rd Year",
+    footerDisclaimer:
+      "SLAE provides quantitative AI-assisted policy analysis. Verify important findings against your original policy schedule.",
+    errorPDF: "Please choose a valid PDF document.",
+    errorSize: "Please select a PDF smaller than 15 MB.",
+    errorData: "The analysis service returned incomplete data.",
+    errorGeneral: "We couldn't complete the analysis.",
+  },
+  HI: {
+    aboutNav: "SLAE के बारे में",
+    howNav: "कैसे काम करता है",
+    start: "पॉलिसी जाँचें",
+    eyebrow: "बीमा की जानकारी, आसान भाषा में",
+    hero1: "बीमा की शर्तें,",
+    hero2: "अब आसान।",
+    heroDescription: "अपनी बीमा पॉलिसी की छिपी शर्तों को पहचानें और सही उपाय चुनकर अपना क्लेम सुरक्षित करें।",
+    explore: "कैसे काम करता है",
+    aboutEyebrow: "SLAE को जानें",
+    aboutTitle: "कागज़ों से आगे की स्पष्टता।",
+    aboutBody: "SLAE बीमा पॉलिसी की जटिल शर्तों की पहचान कर मोंटे कार्लो सिमुलेशन द्वारा सर्वोत्तम सुरक्षा उपाय सुझाता है।",
+    howEyebrow: "एक आसान प्रक्रिया",
+    howTitle: "तीन चरणों में पॉलिसी समझें।",
+    step1: "दस्तावेज़ अपलोड करें",
+    step1Body: "अपनी बीमा पॉलिसी PDF के रूप में चुनें।",
+    step2: "महत्वपूर्ण शर्तें जानें",
+    step2Body: "पॉलिसी की सीमाओं और कटौतियों को समझें।",
+    step3: "सुरक्षा उपाय आज़माएँ",
+    step3Body: "उपाय चुनें और वास्तविक लाभ देखें।",
+    uploadEyebrow: "यहाँ से शुरू करें",
+    uploadTitle: "अपनी पॉलिसी समझें।",
+    uploadBody: "दस्तावेज़ अपलोड करें और उसकी महत्वपूर्ण शर्तें जानें।",
+    drop: "अपनी PDF यहाँ डालें",
+    browse: "या फ़ाइल चुनने के लिए क्लिक करें",
+    fileInfo: "केवल PDF · अधिकतम 15 MB",
+    privacy: "विश्लेषण के लिए दस्तावेज़ AI सेवा को भेजा जाएगा।",
+    loadingEyebrow: "विश्लेषण जारी है",
+    loadingTitle: "आपकी पॉलिसी पढ़ी जा रही है।",
+    loadingBody: "SLAE आपकी पॉलिसी के नियमों और सुरक्षा उपायों की गणना कर रहा है।",
+    loadingFile: "दस्तावेज़ का विश्लेषण",
+    dashboardHeading: "पॉलिसी सुरक्षा डैशबोर्ड",
+    dashboardSubtitle: "बीमा की शर्तों को आसान भाषा में समझें और सुरक्षा उपाय चुनें।",
+    safety: "सुरक्षा स्कोर (TEV)",
+    findings: "पहचानी गई महत्वपूर्ण शर्तें",
+    plain: "सरल शब्दों में:",
+    means: "इसका क्या मतलब है:",
+    protect: "तत्काल सुरक्षा कदम:",
+    why: "तकनीकी कारण:",
+    scoreMessage: "आपकी पॉलिसी का आधार स्कोर:",
+    scoreExplanation: "यह स्कोर मोंटे कार्लो क्लेम सिमुलेशन और भाषाई जटिलता पर आधारित है।",
+    scoreFollowup: "दाईं ओर दिए गए सुरक्षा उपायों को चुनें और नीचे हरे ग्राफ़ में जोखिम कम होते देखें।",
+    timeline: "जोखिम समयरेखा (आधार बनाम सुधारा हुआ)",
+    timelineDesc: "विभिन्न वर्षों में आधार जोखिम और सुधरे हुए जोखिम की तुलना देखें।",
+    riskValue: "आधार जोखिम",
+    mitigatedRiskValue: "सुधारा हुआ जोखिम",
+    chartNote: "यह चार्ट 10,000 मोंटे कार्लो सिमुलेशन पर आधारित है।",
+    high: "उच्च",
+    medium: "मध्यम",
+    low: "कम",
+    risk: "जोखिम",
+    noFindings: "कोई शर्त नहीं मिली।",
+    another: "दूसरी पॉलिसी जाँचें",
+    footerLine: "बीमा की जटिल भाषा को आसान बनाना।",
+    developed: "विकसित और डिज़ाइन किया",
+    role: "MBA Tech · तृतीय वर्ष",
+    footerDisclaimer: "SLAE एक AI आधारित सूचना उपकरण है। महत्वपूर्ण निष्कर्ष मूल पॉलिसी से जाँचें।",
+    errorPDF: "कृपया PDF फ़ाइल चुनें।",
+    errorSize: "15 MB से छोटी फ़ाइल चुनें।",
+    errorData: "अधूरा विश्लेषण प्राप्त हुआ।",
+    errorGeneral: "विश्लेषण पूरा नहीं हो पाया।",
+  },
+  MR: {
+    aboutNav: "SLAE बद्दल",
+    howNav: "कसे काम करते",
+    start: "पॉलिसी तपासा",
+    eyebrow: "विम्याची माहिती, सोप्या भाषेत",
+    hero1: "विम्याच्या अटी,",
+    hero2: "आता स्पष्ट.",
+    heroDescription: "तुमच्या विमा पॉलिसीतील महत्त्वाच्या अटी आणि संरक्षण उपाय सोप्या भाषेत समजून घ्या.",
+    explore: "कसे काम करते",
+    aboutEyebrow: "SLAE बद्दल",
+    aboutTitle: "कागदपत्रांच्या पलीकडील स्पष्टता.",
+    aboutBody: "SLAE विमा पॉलिसीतील गुंतागुंतीच्या अटी ओळखून योग्य संरक्षण उपाय सुचवते.",
+    howEyebrow: "सोपी प्रक्रिया",
+    howTitle: "तीन टप्प्यांत पॉलिसी समजून घ्या.",
+    step1: "दस्तऐवज अपलोड करा",
+    step1Body: "तुमची विमा पॉलिसी PDF निवडा.",
+    step2: "महत्त्वाच्या अटी पाहा",
+    step2Body: "अटी, अपवाद आणि मर्यादा तपासा.",
+    step3: "उपाय तपासा",
+    step3Body: "योग्य पर्याय निवडून जोखीम कमी करा.",
+    uploadEyebrow: "सुरुवात करा",
+    uploadTitle: "तुमची पॉलिसी समजून घ्या.",
+    uploadBody: "दस्तऐवज अपलोड करून महत्त्वाच्या अटी जाणून घ्या.",
+    drop: "PDF येथे टाका",
+    browse: "किंवा फाइल निवडा",
+    fileInfo: "फक्त PDF · कमाल 15 MB",
+    privacy: "दस्तऐवज विश्लेषण सेवेकडे पाठवला जाईल.",
+    loadingEyebrow: "विश्लेषण सुरू आहे",
+    loadingTitle: "तुमची पॉलिसी वाचत आहोत.",
+    loadingBody: "SLAE दस्तऐवजातील अटी आणि उपाय तपासत आहे.",
+    loadingFile: "दस्तऐवज तपासणी",
+    dashboardHeading: "पॉलिसी सुरक्षा डॅशबोर्ड",
+    dashboardSubtitle: "विम्याच्या अटी सोप्या भाषेत समजून घ्या.",
+    safety: "सुरक्षा गुण (TEV)",
+    findings: "आढळलेल्या महत्त्वाच्या अटी",
+    plain: "सोप्या शब्दांत:",
+    means: "याचा अर्थ:",
+    protect: "तात्काळ उपाय:",
+    why: "हे महत्त्वाचे का आहे:",
+    scoreMessage: "या पॉलिसीचा मूळ गुण:",
+    scoreExplanation: "हा गुण मोंटे कार्लो सिमुलेशन आणि दस्तऐवजाच्या स्पष्टतेवर आधारित आहे.",
+    scoreFollowup: "उजवीकडील उपाय निवडा आणि खालील हिरव्या आलेखात जोखीम कमी होताना पाहा.",
+    timeline: "जोखीम कालरेषा",
+    timelineDesc: "मूळ जोखीम आणि उपाय केल्यानंतरची जोखीम तुलना पाहा.",
+    riskValue: "मूळ जोखीम",
+    mitigatedRiskValue: "सुधारित जोखीम",
+    chartNote: "10,000 मोंटे कार्लो सिमुलेशनवर आधारित.",
+    high: "उच्च",
+    medium: "मध्यम",
+    low: "कमी",
+    risk: "जोखीम",
+    noFindings: "कोणत्याही अटी मिळाल्या नाहीत.",
+    another: "दुसरी पॉलिसी तपासा",
+    footerLine: "विम्याची गुंतागुंतीची भाषा सोपी करणे.",
+    developed: "विकसित व डिझाइन केले",
+    role: "MBA Tech · तिसरे वर्ष",
+    footerDisclaimer: "SLAE हे माहिती देणारे AI साधन आहे. महत्त्वाचे निष्कर्ष मूळ पॉलिसीशी तपासा.",
+    errorPDF: "कृपया PDF निवडा.",
+    errorSize: "15 MB पेक्षा लहान फाइल निवडा.",
+    errorData: "अपूर्ण माहिती प्राप्त झाली.",
+    errorGeneral: "विश्लेषण पूर्ण झाले नाही.",
+  },
+  GU: {
+    aboutNav: "SLAE વિશે",
+    howNav: "કેવી રીતે કામ કરે",
+    start: "પોલિસી તપાસો",
+    eyebrow: "વીમાની માહિતી, સરળ ભાષામાં",
+    hero1: "વીમાની શરતો,",
+    hero2: "હવે સ્પષ્ટ.",
+    heroDescription: "તમારી વીમા પોલિસીની મહત્વપૂર્ણ શરતો અને સુરક્ષા ઉપાયો સરળ ભાષામાં સમજો.",
+    explore: "કેવી રીતે કામ કરે",
+    aboutEyebrow: "SLAE વિશે",
+    aboutTitle: "કાગળથી આગળની સ્પષ્ટતા.",
+    aboutBody: "SLAE વીમા પોલિસીની જટિલ શરતો ઓળખીને યોગ્ય સુરક્ષા ઉપાયો સૂચવે છે.",
+    howEyebrow: "સરળ પ્રક્રિયા",
+    howTitle: "ત્રણ પગલાંમાં પોલિસી સમજો.",
+    step1: "દસ્તાવેજ અપલોડ કરો",
+    step1Body: "તમારી વીમા પોલિસી PDF પસંદ કરો.",
+    step2: "મહત્વપૂર્ણ શરતો જુઓ",
+    step2Body: "શરતો, અપવાદો અને મર્યાદાઓ સમજો.",
+    step3: "ઉપાયો ચકાસો",
+    step3Body: "યોગ્ય વિકલ્પ પસંદ કરીને જોખમ ઘટાડો.",
+    uploadEyebrow: "અહીંથી શરૂ કરો",
+    uploadTitle: "તમારી પોલિસી સમજો.",
+    uploadBody: "દસ્તાવેજ અપલોડ કરીને તેની મહત્વપૂર્ણ શરતો સમજો.",
+    drop: "PDF અહીં મૂકો",
+    browse: "અથવા ફાઇલ પસંદ કરો",
+    fileInfo: "માત્ર PDF · મહત્તમ 15 MB",
+    privacy: "દસ્તાવેજ વિશ્લેષણ સેવા પર મોકલવામાં આવશે.",
+    loadingEyebrow: "વિશ્લેષણ ચાલી રહ્યું છે",
+    loadingTitle: "તમારી પોલિસી વાંચી રહ્યા છીએ.",
+    loadingBody: "SLAE દસ્તાવેજ અને ઉપાયો તપાસી રહ્યું છે.",
+    loadingFile: "દસ્તાવેજની તપાસ",
+    dashboardHeading: "પોલિસી સુરક્ષા ડેશબોર્ડ",
+    dashboardSubtitle: "વીમાની શરતો સરળ ભાષામાં સમજો.",
+    safety: "સુરક્ષા સ્કોર (TEV)",
+    findings: "મહત્વપૂર્ણ શરતો",
+    plain: "સરળ શબ્દોમાં:",
+    means: "આનો અર્થ:",
+    protect: "તાત્કાલિક સુરક્ષા પગલું:",
+    why: "આ કેમ મહત્વનું છે:",
+    scoreMessage: "આ પોલિસીનો મૂળ સ્કોર:",
+    scoreExplanation: "આ સ્કોર મોન્ટે કાર્લો સિમ્યુલેશન અને દસ્તાવેજની સ્પષ્ટતા પર આધારિત છે.",
+    scoreFollowup: "જમણી બાજુના ઉપાયો પસંદ કરો અને નીચેના લીલા ગ્રાફમાં જોખમ ઘટતું જુઓ.",
+    timeline: "જોખમ સમયરેખા",
+    timelineDesc: "મૂળ જોખમ અને ઉપાય પછીના જોખમની તુલના જુઓ.",
+    riskValue: "મૂળ જોખમ",
+    mitigatedRiskValue: "સુધારેલ જોખમ",
+    chartNote: "10,000 મોન્ટે કાર્લો સિમ્યુલેશન પર આધારિત.",
+    high: "ઉચ્ચ",
+    medium: "મધ્યમ",
+    low: "ઓછું",
+    risk: "જોખમ",
+    noFindings: "કોઈ શરતો મળી નથી.",
+    another: "બીજી પોલિસી તપાસો",
+    footerLine: "વીમાની જટિલ ભાષાને સરળ બનાવવી.",
+    developed: "વિકસિત અને ડિઝાઇન કરેલું",
+    role: "MBA Tech · ત્રીજું વર્ષ",
+    footerDisclaimer: "SLAE માહિતી આપતું AI સાધન છે. મહત્વપૂર્ણ પરિણામો મૂળ પોલિસી સાથે તપાસો.",
+    errorPDF: "કૃપા કરીને PDF પસંદ કરો.",
+    errorSize: "15 MB કરતાં નાની ફાઇલ પસંદ કરો.",
+    errorData: "અપૂર્ણ વિશ્લેષણ મળ્યું.",
+    errorGeneral: "વિશ્લેષણ પૂર્ણ થયું નથી.",
+  },
+};
+
+/* ==========================================================
+   UTILITIES
+========================================================== */
+
+function getSeverity(threat, localizedContent) {
+  const allSeverities = [
+    localizedContent?.severity,
+    threat?.EN?.severity,
+    threat?.severity,
+  ]
+    .filter(Boolean)
+    .map((item) => String(item).toLowerCase());
+
+  if (allSeverities.some((v) => v.includes("high") || v.includes("उच्च") || v.includes("ઉચ્ચ"))) {
+    return "HIGH";
+  }
+  if (allSeverities.some((v) => v.includes("medium") || v.includes("मध्यम") || v.includes("મધ્યમ"))) {
+    return "MEDIUM";
+  }
+  if (allSeverities.some((v) => v.includes("low") || v.includes("कम") || v.includes("कमी") || v.includes("ઓછું"))) {
+    return "LOW";
+  }
+  return "OTHER";
+}
+
+const severityStyles = {
+  HIGH: { background: "#F7E6DF", text: "#A64F3C", border: "#E0A08B" },
+  MEDIUM: { background: "#F9EFD9", text: "#946E2F", border: "#D5B576" },
+  LOW: { background: "#E9F2E6", text: "#477653", border: "#A3C0A0" },
+  OTHER: { background: "#EFF1EA", text: "#647464", border: "#CCD4C7" },
+};
+
+const fadeUp = {
+  initial: { opacity: 0, y: 24 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.55, ease: "easeOut" },
+};
+
+/* ==========================================================
+   REUSABLE COMPONENTS
+========================================================== */
+
+function Label({ children }) {
+  return (
+    <span className="eyebrow">
+      <span className="eyebrow-dot" />
+      {children}
+    </span>
+  );
+}
+
+function Logo({ onClick }) {
+  return (
+    <button type="button" className="brand" onClick={onClick} aria-label="SLAE home">
+      <span className="brand-mark">
+        <Leaf size={20} />
+      </span>
+      <span>
+        SLAE<span className="brand-dot">.</span>
+      </span>
+    </button>
+  );
+}
+
+function Header({ t, language, onLanguageChange, translatingLang, page, onHome, onUpload }) {
+  return (
+    <header className="header">
+      <div className="header-inner">
+        <Logo onClick={onHome} />
+
+        <nav className="header-links">
+          {page === "home" && (
+            <>
+              <a href="#about">{t.aboutNav}</a>
+              <a href="#how">{t.howNav}</a>
+            </>
+          )}
+        </nav>
+
+        <div className="header-actions">
+          {translatingLang && (
+            <span style={{ fontSize: "12px", color: "#477653", fontWeight: 600 }}>
+              Translating...
+            </span>
+          )}
+
+          <div className="language-picker">
+            <Globe2 size={17} />
+            <select
+              aria-label="Choose language"
+              value={language}
+              onChange={(event) => onLanguageChange(event.target.value)}
+            >
+              <option value="EN">English</option>
+              <option value="HI">हिंदी</option>
+              <option value="MR">मराठी</option>
+              <option value="GU">ગુજરાતી</option>
+            </select>
+            <ChevronDown size={14} />
+          </div>
+
+          <button
+            className="header-button"
+            type="button"
+            onClick={page === "home" ? onUpload : onHome}
+          >
+            <span>{page === "home" ? t.start : t.another}</span>
+            <ArrowUpRight size={17} />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function HeroIllustration() {
+  return (
+    <div className="hero-art" aria-hidden="true">
+      <div className="art-orbit orbit-outer" />
+      <div className="art-orbit orbit-inner" />
+      <motion.div
+        className="art-paper paper-back"
+        animate={{ rotate: [-10, -7, -10] }}
+        transition={{ duration: 6, repeat: Infinity }}
+      />
+      <motion.div
+        className="art-paper paper-main"
+        animate={{ y: [0, -10, 0], rotate: [-3, -1, -3] }}
+        transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
       >
-        <div className={`w-4 h-4 bg-blue-500 rounded-full transition-transform ${language === 'HI' ? 'translate-x-6' : ''}`}></div>
-      </button>
-      <span className={`text-sm font-bold ${language === 'HI' ? 'text-blue-400' : 'text-gray-500'}`}>हिंदी</span>
+        <div className="paper-top">
+          <div className="paper-icon">
+            <ShieldCheck size={23} />
+          </div>
+          <div className="paper-top-lines">
+            <span />
+            <span />
+          </div>
+        </div>
+        <div className="paper-title-line" />
+        <div className="paper-title-line short" />
+        <div className="paper-body-lines">
+          {[84, 96, 68, 90, 74].map((width, index) => (
+            <span key={index} style={{ width: `${width}%` }} />
+          ))}
+        </div>
+        <div className="paper-highlight">
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="paper-body-lines lower">
+          <span style={{ width: "90%" }} />
+          <span style={{ width: "65%" }} />
+        </div>
+      </motion.div>
+      <motion.div
+        className="art-mini-card mini-card-top"
+        animate={{ y: [0, -9, 0] }}
+        transition={{ duration: 4, repeat: Infinity }}
+      >
+        <Search size={19} />
+        <span>Quantifying salvage risk</span>
+      </motion.div>
+      <motion.div
+        className="art-mini-card mini-card-bottom"
+        animate={{ y: [0, 7, 0] }}
+        transition={{ duration: 5, repeat: Infinity, delay: 0.6 }}
+      >
+        <CheckCircle2 size={19} />
+        <span>Simulating countermeasures</span>
+      </motion.div>
     </div>
   );
+}
 
-  if (view === 'upload') {
-    return (
-      <div className="min-h-screen bg-gray-900 flex flex-col items-center justify-center text-white relative">
-        <div className="absolute top-8 right-8"><LanguageToggle /></div>
-        <div onClick={handleUpload} className="border-2 border-dashed border-gray-500 p-20 rounded-xl cursor-pointer hover:border-blue-400 transition-colors flex flex-col items-center">
-          <UploadCloud size={64} className="text-gray-400 mb-4" />
-          <h2 className="text-2xl font-bold mb-2">
-            {t('dashboard.uploadTitle')}
-          </h2>
-          <p className="text-gray-500">
-            {t('dashboard.uploadSubtitle')}
-          </p>
-        </div>
-      </div>
-    );
-  }
+function UploadBox({ t, error, setError, onFile, policyContext, setPolicyContext }) {
+  const inputRef = useRef(null);
+  const [dragging, setDragging] = useState(false);
 
-  if (view === 'loading') {
-    return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center text-white">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <h2 className="text-xl font-mono text-blue-400">{t(loadingTextKey)}</h2>
-        </div>
-      </div>
-    );
-  }
+  const openFilePicker = () => inputRef.current?.click();
 
   return (
-    <div className="min-h-screen bg-gray-900 text-white p-8">
-      <header className="mb-8 border-b border-gray-700 pb-4 flex justify-between items-end">
-        <div>
-          <h1 className="text-3xl font-bold text-blue-400">{t('dashboard.title')}</h1>
-          <p className="text-gray-400">{t('dashboard.subtitle')}</p>
-        </div>
-        <LanguageToggle />
-      </header>
+    <div className="upload-box-wrapper">
+      <PolicyContextBar policyContext={policyContext} setPolicyContext={setPolicyContext} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-        <div className="bg-gray-800 p-6 rounded-xl col-span-1 flex flex-col items-center border border-gray-700 shadow-lg">
-          <h3 className="text-xl font-semibold mb-4 w-full text-left">
-            {t('dashboard.tevTitle')}
-          </h3>
-          <div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={[{ value: analysisData.tevScore }, { value: 100 - analysisData.tevScore }]} 
-                     innerRadius={60} outerRadius={80} dataKey="value" startAngle={90} endAngle={-270}>
-                  <Cell fill="#3b82f6" />
-                  <Cell fill="#1f2937" />
-                </Pie>
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="text-center mt-[-6rem] mb-8">
-            <span className="text-4xl font-bold">{analysisData.tevScore}%</span>
-          </div>
-          
-          <div className="mt-6 bg-gray-900 p-4 rounded-lg border border-gray-700">
-            <p className="text-red-400 font-medium text-sm mb-2 text-center border-b border-gray-700 pb-2">
-              {t('dashboard.reductionText')}
-            </p>
-            <p className="text-gray-400 text-xs text-justify">
-              <span className="font-bold text-gray-300">
-                {t('dashboard.whatDoesThisMean')}
-              </span> 
-              {t('dashboard.tevExplanation')}
-            </p>
-          </div>
+      <motion.div
+        className={`dropzone ${dragging ? "dragging" : ""}`}
+        role="button"
+        tabIndex={0}
+        onClick={openFilePicker}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openFilePicker();
+          }
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          event.preventDefault();
+          setDragging(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          const file = event.dataTransfer.files?.[0];
+          if (file) onFile(file);
+        }}
+        whileHover={{ scale: 1.01 }}
+        transition={{ duration: 0.2 }}
+      >
+        <input
+          type="file"
+          accept=".pdf,application/pdf"
+          hidden
+          ref={inputRef}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) onFile(file);
+            event.target.value = "";
+          }}
+        />
+
+        <div className="dropzone-icon">
+          <UploadCloud size={37} strokeWidth={1.5} />
         </div>
 
-        <div className="bg-gray-800 p-6 rounded-xl col-span-1 lg:col-span-2 border border-gray-700 shadow-lg">
-          <h3 className="text-xl font-semibold mb-6 border-b border-gray-700 pb-2">
-            {t('dashboard.vulnTitle')}
-          </h3>
-          <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
-            {analysisData.threats.map((threat) => {
-              const content = threat[language] || threat['EN'];
-              
-              return (
-                <div key={threat.id} className="bg-gray-900 p-5 rounded-lg border border-gray-700 shadow-md">
-                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-3 gap-2">
-                    <div className="flex items-center gap-2 text-red-400">
-                      <AlertTriangle size={20} className="flex-shrink-0" />
-                      <span className="font-bold text-lg">{content.name} <span className="text-gray-500 text-sm font-normal">({threat.clause})</span></span>
-                    </div>
-                    <div className="group relative">
-                      <span className="text-xs font-mono bg-red-900/50 text-red-300 px-3 py-1.5 rounded border border-red-800 flex items-center gap-1 cursor-help">
-                        {content.severity} <Info size={12}/>
-                      </span>
-                      <div className="absolute hidden group-hover:block z-10 w-56 bg-gray-800 text-xs text-gray-200 p-3 rounded shadow-xl border border-gray-500 right-0 top-8">
-                        {content.tagExplanation}
+        <h3>{t.drop}</h3>
+        <p>{t.browse}</p>
+        <span className="upload-file-info">{t.fileInfo}</span>
+
+        <div className="browse-button">
+          {t.start}
+          <ArrowUpRight size={18} />
+        </div>
+      </motion.div>
+
+      {error && (
+        <div className="upload-error" role="alert">
+          <AlertTriangle size={18} />
+          <span>{error}</span>
+          <button type="button" aria-label="Dismiss error" onClick={() => setError("")}>
+            ×
+          </button>
+        </div>
+      )}
+
+      <p className="upload-privacy">
+        <LockKeyhole size={17} />
+        {t.privacy}
+      </p>
+    </div>
+  );
+}
+
+function LoadingPage({ t, file }) {
+  return (
+    <motion.main className="loading-page" {...fadeUp}>
+      <div className="loading-inner">
+        <div className="loading-visual">
+          <motion.div
+            className="loading-document"
+            animate={{ y: [0, -9, 0] }}
+            transition={{ duration: 3, repeat: Infinity }}
+          >
+            <FileText size={48} strokeWidth={1.2} />
+            <span />
+            <span />
+            <span />
+            <span />
+            <motion.div
+              className="scan-line"
+              animate={{ top: ["12%", "86%", "12%"] }}
+              transition={{ duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+            />
+          </motion.div>
+          <div className="loading-orbit" />
+        </div>
+
+        <div className="loading-text">
+          <Label>{t.loadingEyebrow}</Label>
+          <h1>{t.loadingTitle}</h1>
+          <p>{t.loadingBody}</p>
+          <div className="loading-file">
+            <FileText size={19} />
+            <div>
+              <strong>{t.loadingFile}</strong>
+              <span>{file?.name || "document.pdf"}</span>
+            </div>
+            <span className="loading-dot" />
+          </div>
+        </div>
+      </div>
+    </motion.main>
+  );
+}
+
+/* ==========================================================
+   CLASSIC DASHBOARD WITH COUNTERFACTUAL COUNTERMEASURES
+========================================================== */
+
+function ClassicDashboard({
+  analysisData,
+  language,
+  translatedLangData,
+  t,
+  onReset,
+  selectedIds,
+  onToggleCountermeasure,
+  bundleState,
+  simulating,
+}) {
+  const baseScore = Math.max(0, Math.min(100, Number(analysisData.tevScore) || 0));
+  const displayScore =
+    selectedIds.length > 0 && bundleState ? bundleState.mitigatedTevScore : baseScore;
+
+  const threats = Array.isArray(analysisData.threats) ? analysisData.threats : [];
+  const countermeasures = Array.isArray(analysisData.countermeasures)
+    ? analysisData.countermeasures
+    : [];
+
+  const radius = 79;
+  const circumference = 2 * Math.PI * radius;
+
+  const baseCurve = Array.isArray(analysisData.riskCurve) ? analysisData.riskCurve : [];
+  const mitigatedCurve = Array.isArray(bundleState?.mitigatedRiskCurve)
+    ? bundleState.mitigatedRiskCurve
+    : [];
+
+  const chartData = baseCurve
+    .map((item, idx) => ({
+      year: item.year,
+      risk: Number(item.risk),
+      mitigatedRisk:
+        selectedIds.length > 0 && mitigatedCurve[idx] !== undefined
+          ? Number(mitigatedCurve[idx].risk)
+          : null,
+    }))
+    .filter((item) => typeof item.year === "string" && Number.isFinite(item.risk));
+
+  return (
+    <motion.main
+      className="classic-dashboard"
+      initial={{ opacity: 0, y: 18 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45 }}
+    >
+      <div className="classic-dashboard-inner">
+        <div className="classic-dashboard-header">
+          <div>
+            <span className="classic-eyebrow">
+              SLAE · {analysisData.insurerName || "POLICY INTELLIGENCE"}
+              {analysisData.numPages ? ` · ${analysisData.numPages} PAGES` : ""}
+            </span>
+            <h1>{t.dashboardHeading}</h1>
+            <p>{t.dashboardSubtitle}</p>
+          </div>
+
+          <button className="classic-reset" type="button" onClick={onReset}>
+            <RefreshCw size={17} />
+            {t.another}
+          </button>
+        </div>
+
+        <div className="classic-dashboard-grid">
+          {/* LEFT PANEL: TEV GAUGE + ACTUARIAL & STYLOMETRY METRICS */}
+          <motion.section
+            className="classic-score-panel"
+            initial={{ opacity: 0, x: -15 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.45 }}
+          >
+            <div className="classic-panel-title">
+              <h2>{t.safety}</h2>
+              <ShieldCheck size={22} />
+            </div>
+
+            <div className="classic-gauge">
+              <svg viewBox="0 0 220 220" role="img" aria-label={`${displayScore} out of 100`}>
+                <circle
+                  cx="110"
+                  cy="110"
+                  r={radius}
+                  fill="none"
+                  stroke="#E2E7DC"
+                  strokeWidth="16"
+                />
+                <motion.circle
+                  cx="110"
+                  cy="110"
+                  r={radius}
+                  fill="none"
+                  stroke={selectedIds.length > 0 ? "#477653" : "#70866C"}
+                  strokeWidth="16"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  initial={{ strokeDashoffset: circumference }}
+                  animate={{ strokeDashoffset: circumference * (1 - displayScore / 100) }}
+                  transition={{ duration: 0.9, ease: "easeOut" }}
+                  transform="rotate(-90 110 110)"
+                />
+              </svg>
+
+              <div className="classic-gauge-value">
+                <strong>{displayScore}</strong>
+                <span>/100</span>
+              </div>
+            </div>
+
+            <div className="classic-score-explanation">
+              <h3>
+                {t.scoreMessage} {baseScore}/100
+                {selectedIds.length > 0 && bundleState
+                  ? ` → ${bundleState.mitigatedTevScore}/100`
+                  : "."}
+              </h3>
+
+              <StylometryCard
+                stylometry={analysisData.stylometry}
+                baselineMetrics={analysisData.baselineMetrics}
+                bundleState={bundleState}
+                selectedCount={selectedIds.length}
+              />
+
+              <div className="classic-divider" />
+
+              <p>
+                <strong>{t.plain}</strong> {t.scoreExplanation}
+              </p>
+              <p>{t.scoreFollowup}</p>
+            </div>
+          </motion.section>
+
+          {/* RIGHT PANEL: CLAUSE CARDS + VERIFIED QUOTES + COUNTERMEASURES */}
+          <motion.section
+            className="classic-findings-panel"
+            initial={{ opacity: 0, x: 15 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.45, delay: 0.1 }}
+          >
+            <div className="classic-panel-title">
+              <h2>{t.findings}</h2>
+              <span className="classic-count">{threats.length}</span>
+            </div>
+
+            <div className="classic-findings-list">
+              {threats.length === 0 && <p className="classic-empty">{t.noFindings}</p>}
+
+              {threats.map((threat, index) => {
+                const localizedThreat =
+                  language !== "EN" && translatedLangData?.threatsMap?.[threat.id]
+                    ? translatedLangData.threatsMap[threat.id]
+                    : threat[language] || threat.EN || {};
+
+                const severity = getSeverity(threat, localizedThreat);
+                const color = severityStyles[severity] || severityStyles.OTHER;
+
+                const matchedCountermeasures = countermeasures.filter(
+                  (cm) =>
+                    Array.isArray(cm.targetThreatIds) && cm.targetThreatIds.includes(threat.id)
+                );
+
+                return (
+                  <motion.article
+                    className="classic-threat-card"
+                    key={threat.id ?? `${threat.clause}-${index}`}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.4, delay: Math.min(index * 0.12, 0.6) }}
+                  >
+                    <div className="classic-threat-top">
+                      <AlertTriangle size={22} color={color.text} strokeWidth={1.8} />
+                      <div className="classic-threat-title">
+                        <h3>{localizedThreat.name || "Policy condition"}</h3>
+                        <span>
+                          {threat.clause || ""}
+                          {threat.pageNumber ? ` · Page ${threat.pageNumber}` : ""}
+                        </span>
+                      </div>
+
+                      <div
+                        className="classic-severity"
+                        style={{
+                          background: color.background,
+                          color: color.text,
+                          borderColor: color.border,
+                        }}
+                      >
+                        {localizedThreat.severity || severity} {t.risk}
+                        <Info size={13} />
                       </div>
                     </div>
-                  </div>
 
-                  <div className="mb-4 bg-gray-800/80 p-3 rounded border border-gray-700 flex items-start gap-3">
-                    <BookOpen size={18} className="text-blue-400 flex-shrink-0 mt-0.5" />
-                    <p className="text-sm text-gray-300 leading-relaxed">
-                      <span className="font-semibold text-blue-400">
-                        {t('dashboard.laymanTranslation')}
-                      </span> 
-                      {content.laymanTranslation}
-                    </p>
-                  </div>
+                    <div className="classic-meaning">
+                      <BookOpen size={20} />
+                      <p>
+                        <strong>{t.means}</strong> {localizedThreat.laymanTranslation || "—"}
+                      </p>
+                    </div>
 
-                  <div className="mt-2 flex items-center gap-3 text-yellow-400 bg-yellow-900/10 p-3 rounded-md border border-yellow-700/30">
-                    <ShieldCheck size={20} className="flex-shrink-0" />
-                    <span className="font-medium text-sm">
-                      {t('dashboard.actionPlan')}
-                      {content.action}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+                    <div className="classic-advice">
+                      <ShieldCheck size={21} />
+                      <p>
+                        <strong>{t.protect}</strong> {localizedThreat.action || "—"}
+                      </p>
+                    </div>
+
+                    {localizedThreat.tagExplanation && (
+                      <p className="classic-context">
+                        <strong>{t.why}</strong> {localizedThreat.tagExplanation}
+                      </p>
+                    )}
+
+                    <CountermeasurePanel
+                      threat={threat}
+                      matchedCountermeasures={matchedCountermeasures}
+                      translatedCountermeasuresMap={
+                        language !== "EN" ? translatedLangData?.countermeasuresMap || {} : {}
+                      }
+                      selectedIds={selectedIds}
+                      onToggleCountermeasure={onToggleCountermeasure}
+                      simulating={simulating}
+                    />
+                  </motion.article>
+                );
+              })}
+            </div>
+          </motion.section>
+        </div>
+
+        {/* DUAL-SERIES RISK TIMELINE */}
+        <motion.section
+          className="classic-chart-panel"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.25 }}
+        >
+          <div className="classic-panel-title">
+            <div>
+              <h2>{t.timeline}</h2>
+              <p>{t.timelineDesc}</p>
+            </div>
+            <TrendingDown size={24} />
+          </div>
+
+          <div className="classic-chart-wrap">
+            {chartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData} margin={{ top: 20, right: 18, left: -13, bottom: 8 }}>
+                  <defs>
+                    <linearGradient id="classicRiskGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#B97559" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#B97559" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="mitigatedRiskGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#477653" stopOpacity={0.38} />
+                      <stop offset="95%" stopColor="#477653" stopOpacity={0.03} />
+                    </linearGradient>
+                  </defs>
+
+                  <CartesianGrid strokeDasharray="4 5" stroke="#E2E4DB" vertical={false} />
+
+                  <XAxis
+                    dataKey="year"
+                    stroke="#758073"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 14, fill: "#687568" }}
+                    dy={12}
+                  />
+
+                  <YAxis
+                    domain={[0, 100]}
+                    stroke="#758073"
+                    tickLine={false}
+                    axisLine={false}
+                    tick={{ fontSize: 14, fill: "#687568" }}
+                  />
+
+                  <Tooltip
+                    contentStyle={{
+                      background: "#FFFEFB",
+                      border: "1px solid #D6DFD0",
+                      borderRadius: 10,
+                      color: "#303D32",
+                      fontSize: 14,
+                    }}
+                    formatter={(value, name) => [
+                      `${value} / 100`,
+                      name === "mitigatedRisk" ? t.mitigatedRiskValue : t.riskValue,
+                    ]}
+                  />
+
+                  <Legend
+                    formatter={(value) =>
+                      value === "mitigatedRisk" ? t.mitigatedRiskValue : t.riskValue
+                    }
+                  />
+
+                  <Area
+                    type="monotone"
+                    dataKey="risk"
+                    stroke="#B97559"
+                    strokeWidth={3}
+                    fill="url(#classicRiskGradient)"
+                    animationDuration={1100}
+                    activeDot={{ r: 6, fill: "#B97559" }}
+                  />
+
+                  {selectedIds.length > 0 && (
+                    <Area
+                      type="monotone"
+                      dataKey="mitigatedRisk"
+                      stroke="#477653"
+                      strokeWidth={3}
+                      fill="url(#mitigatedRiskGradient)"
+                      animationDuration={800}
+                      activeDot={{ r: 6, fill: "#477653" }}
+                    />
+                  )}
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <p>Timeline unavailable.</p>
+            )}
+          </div>
+
+          <p className="classic-chart-note">{t.chartNote}</p>
+        </motion.section>
+      </div>
+    </motion.main>
+  );
+}
+
+/* ==========================================================
+   FOOTER
+========================================================== */
+
+function Footer({ t }) {
+  return (
+    <footer className="footer">
+      <div className="footer-container">
+        <div className="footer-top">
+          <div className="footer-brand">
+            <h2>SLAE.</h2>
+            <strong>Stochastic Linguistic Arbitrage Engine</strong>
+            <p>{t.footerLine}</p>
+          </div>
+
+          <div className="footer-credit">
+            <span>{t.developed}</span>
+            <h3>Snehal Jain</h3>
+            <p>{t.role}</p>
+            <a href="mailto:snehal.jain149@nmims.in">
+              <Mail size={19} />
+              snehal.jain149@nmims.in
+              <ArrowUpRight size={16} />
+            </a>
           </div>
         </div>
-      </div>
 
-      <div className="bg-gray-800 p-6 rounded-xl border border-gray-700 shadow-lg mt-8">
-        <div className="mb-6 border-b border-gray-700 pb-2">
-          <h3 className="text-xl font-semibold">
-            {t('dashboard.graphTitle')}
-          </h3>
-          <p className="text-sm text-gray-400 mt-1">
-            {t('dashboard.graphSubtitle')}
-          </p>
-        </div>
-        <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={analysisData.riskCurve} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="colorRisk" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#ef4444" stopOpacity={0.8}/>
-                  <stop offset="95%" stopColor="#ef4444" stopOpacity={0}/>
-                </linearGradient>
-              </defs>
-              <XAxis dataKey="year" stroke="#9ca3af" />
-              <YAxis stroke="#9ca3af" label={{ value: t('dashboard.yAxis'), angle: -90, position: 'insideLeft', fill: '#9ca3af' }} />
-              <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-              <Tooltip contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', color: '#fff' }} />
-              <Area type="monotone" dataKey="risk" stroke="#ef4444" fillOpacity={1} fill="url(#colorRisk)" />
-            </AreaChart>
-          </ResponsiveContainer>
+        <div className="footer-divider" />
+
+        <div className="footer-bottom">
+          <span>© 2026 SLAE</span>
+          <p>{t.footerDisclaimer}</p>
+          <span>BUILT WITH PURPOSE</span>
         </div>
       </div>
+    </footer>
+  );
+}
 
-      <footer className="mt-12 pt-6 border-t border-gray-700 text-center text-gray-500 text-sm flex flex-col gap-1">
-        <p>© 2026 Stochastic Linguistic Arbitrage Engine (SLAE). All Rights Reserved.</p>
-        <p>Developed by: <strong>Snehal Jain</strong> | MBA Tech (B.Tech CSE & MS CE) | SVKM's NMIMS Indore</p>
-        <p>Contact: snehal.jain@nmims.edu.in</p>
-      </footer>
+/* ==========================================================
+   MAIN APP
+========================================================== */
+
+export default function App() {
+  const [language, setLanguage] = useState("EN");
+  const [page, setPage] = useState("home");
+  const [analysisData, setAnalysisData] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [error, setError] = useState("");
+
+  // Actuarial input context
+  const [policyContext, setPolicyContext] = useState({
+    sumInsured: 500000,
+    policyAgeYears: 35,
+    hasPed: false,
+  });
+
+  // Counterfactual countermeasure simulation state
+  const [selectedCountermeasureIds, setSelectedCountermeasureIds] = useState([]);
+  const [bundleState, setBundleState] = useState(null);
+  const [simulating, setSimulating] = useState(false);
+
+  // Lazy regional translation cache
+  const [translatedCache, setTranslatedCache] = useState({});
+  const [translatingLang, setTranslatingLang] = useState(false);
+
+  const uploadRef = useRef(null);
+  const t = translations[language] || translations.EN;
+
+  const resetApp = () => {
+    setPage("home");
+    setAnalysisData(null);
+    setSelectedFile(null);
+    setSelectedCountermeasureIds([]);
+    setBundleState(null);
+    setTranslatedCache({});
+    setError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const goToUpload = () => {
+    setPage("home");
+    setTimeout(() => {
+      uploadRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 100);
+  };
+
+  /* ON-DEMAND REGIONAL LANGUAGE SWITCHER */
+  const handleLanguageChange = async (newLang) => {
+    setLanguage(newLang);
+    if (
+      newLang === "EN" ||
+      page !== "results" ||
+      !analysisData ||
+      translatedCache[newLang]
+    ) {
+      return;
+    }
+
+    try {
+      setTranslatingLang(true);
+      const res = await fetch(TRANSLATE_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetLang: newLang,
+          threats: analysisData.threats || [],
+          countermeasures: analysisData.countermeasures || [],
+        }),
+      });
+
+      if (!res.ok) return;
+      const data = await res.json();
+
+      const threatsMap = {};
+      (data.threats || []).forEach((item) => {
+        threatsMap[item.id] = item;
+      });
+
+      const countermeasuresMap = {};
+      (data.countermeasures || []).forEach((item) => {
+        countermeasuresMap[item.id] = item;
+      });
+
+      setTranslatedCache((prev) => ({
+        ...prev,
+        [newLang]: { threatsMap, countermeasuresMap },
+      }));
+    } catch (err) {
+      console.warn("Translation request failed:", err);
+    } finally {
+      setTranslatingLang(false);
+    }
+  };
+
+  /* INTERACTIVE COUNTERMEASURE TOGGLE */
+  const handleToggleCountermeasure = async (countermeasureId) => {
+    if (!analysisData) return;
+
+    const nextIds = selectedCountermeasureIds.includes(countermeasureId)
+      ? selectedCountermeasureIds.filter((id) => id !== countermeasureId)
+      : [...selectedCountermeasureIds, countermeasureId];
+
+    setSelectedCountermeasureIds(nextIds);
+
+    if (nextIds.length === 0) {
+      setBundleState(null);
+      return;
+    }
+
+    try {
+      setSimulating(true);
+      const res = await fetch(SIMULATE_BUNDLE_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          threats: analysisData.threats,
+          selectedIds: nextIds,
+          policyType: analysisData.policyType,
+          obfuscationIndex: analysisData.stylometry?.obfuscationIndex,
+          policyContext: analysisData.policyContext || policyContext,
+        }),
+      });
+
+      if (res.ok) {
+        const simResult = await res.json();
+        setBundleState(simResult);
+      }
+    } catch (err) {
+      console.warn("Bundle simulation error:", err);
+    } finally {
+      setSimulating(false);
+    }
+  };
+
+  /* PDF UPLOAD AND FULL ANALYSIS */
+  const handleUpload = async (file) => {
+    const validPDF =
+      file &&
+      (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"));
+
+    if (!validPDF) {
+      setError(t.errorPDF);
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      setError(t.errorSize);
+      return;
+    }
+
+    setError("");
+    setSelectedFile(file);
+    setSelectedCountermeasureIds([]);
+    setBundleState(null);
+    setTranslatedCache({});
+    setPage("loading");
+    window.scrollTo(0, 0);
+
+    const formData = new FormData();
+    formData.append("policyDocument", file);
+    formData.append("sumInsured", String(policyContext.sumInsured));
+    formData.append("policyAgeYears", String(policyContext.policyAgeYears));
+    formData.append("hasPed", String(policyContext.hasPed));
+
+    try {
+      const response = await fetch(ANALYZE_URL, {
+        method: "POST",
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || result.error) {
+        throw new Error(result.error || `Server error ${response.status}`);
+      }
+
+      if (!Array.isArray(result.threats) || !Number.isFinite(Number(result.tevScore))) {
+        throw new Error(t.errorData);
+      }
+
+      setAnalysisData(result);
+      setPage("results");
+      window.scrollTo(0, 0);
+
+      // If user already picked HI/MR/GU on the home page before uploading, translate immediately
+      if (language !== "EN") {
+        handleLanguageChange(language);
+      }
+    } catch (err) {
+      console.error("SLAE upload error:", err);
+      setError(err.message || t.errorGeneral);
+      setPage("home");
+      setTimeout(() => {
+        uploadRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, 150);
+    }
+  };
+
+  return (
+    <div className="slae-app">
+      <Header
+        t={t}
+        language={language}
+        onLanguageChange={handleLanguageChange}
+        translatingLang={translatingLang}
+        page={page}
+        onHome={resetApp}
+        onUpload={goToUpload}
+      />
+
+      <AnimatePresence mode="wait">
+        {page === "home" && (
+          <motion.main key="home" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <section className="hero">
+              <div className="hero-inner">
+                <motion.div className="hero-copy" {...fadeUp}>
+                  <Label>{t.eyebrow}</Label>
+                  <h1>
+                    {t.hero1}
+                    <em>{t.hero2}</em>
+                  </h1>
+                  <p>{t.heroDescription}</p>
+
+                  <div className="hero-buttons">
+                    <button type="button" className="button-primary" onClick={goToUpload}>
+                      {t.start}
+                      <ArrowUpRight size={20} />
+                    </button>
+                    <a className="button-text" href="#how">
+                      {t.explore}
+                      <ArrowRight size={19} />
+                    </a>
+                  </div>
+                </motion.div>
+
+                <motion.div
+                  className="hero-graphic"
+                  initial={{ opacity: 0, scale: 0.93 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.8 }}
+                >
+                  <HeroIllustration />
+                </motion.div>
+              </div>
+            </section>
+
+            <section className="about-section" id="about">
+              <div className="section-wrap about-grid">
+                <div>
+                  <Label>{t.aboutEyebrow}</Label>
+                  <h2>{t.aboutTitle}</h2>
+                </div>
+                <div className="about-content">
+                  <div className="about-monogram">
+                    <Leaf size={29} strokeWidth={1.4} />
+                  </div>
+                  <h3>
+                    Stochastic Linguistic
+                    <br />
+                    Arbitrage Engine
+                  </h3>
+                  <p>{t.aboutBody}</p>
+                </div>
+              </div>
+            </section>
+
+            <section className="how-section" id="how">
+              <div className="section-wrap">
+                <Label>{t.howEyebrow}</Label>
+                <h2 className="section-title">{t.howTitle}</h2>
+                <div className="steps">
+                  {[
+                    { number: "01", icon: FileText, title: t.step1, body: t.step1Body },
+                    { number: "02", icon: Search, title: t.step2, body: t.step2Body },
+                    { number: "03", icon: ShieldCheck, title: t.step3, body: t.step3Body },
+                  ].map((step, index) => {
+                    const Icon = step.icon;
+                    return (
+                      <motion.article
+                        key={step.number}
+                        className="process-card"
+                        initial={{ opacity: 0, y: 24 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true }}
+                        transition={{ duration: 0.5, delay: index * 0.1 }}
+                      >
+                        <div className="process-top">
+                          <span>{step.number}</span>
+                          <Icon size={27} strokeWidth={1.5} />
+                        </div>
+                        <h3>{step.title}</h3>
+                        <p>{step.body}</p>
+                      </motion.article>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            <section className="upload-section" id="upload" ref={uploadRef}>
+              <div className="section-wrap upload-grid">
+                <div className="upload-copy">
+                  <Label>{t.uploadEyebrow}</Label>
+                  <h2>{t.uploadTitle}</h2>
+                  <p>{t.uploadBody}</p>
+                  <div className="upload-decoration">
+                    <Sparkles size={27} />
+                    <span>INSURANCE, MADE CLEARER</span>
+                  </div>
+                </div>
+
+                <UploadBox
+                  t={t}
+                  error={error}
+                  setError={setError}
+                  onFile={handleUpload}
+                  policyContext={policyContext}
+                  setPolicyContext={setPolicyContext}
+                />
+              </div>
+            </section>
+          </motion.main>
+        )}
+
+        {page === "loading" && <LoadingPage key="loading" t={t} file={selectedFile} />}
+
+        {page === "results" && analysisData && (
+          <ClassicDashboard
+            key="classic-dashboard"
+            analysisData={analysisData}
+            language={language}
+            translatedLangData={translatedCache[language]}
+            t={t}
+            onReset={resetApp}
+            selectedIds={selectedCountermeasureIds}
+            onToggleCountermeasure={handleToggleCountermeasure}
+            bundleState={bundleState}
+            simulating={simulating}
+          />
+        )}
+      </AnimatePresence>
+
+      {page !== "loading" && <Footer t={t} />}
     </div>
   );
 }
