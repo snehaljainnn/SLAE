@@ -18,6 +18,7 @@
     "multer": "^2.3.0",
     "natural": "^8.2.6",
     "pdf-extraction": "^1.0.2",
+    "pdfjs-dist": "^6.5.438",
     "zod": "^4.6.7"
   }
 }

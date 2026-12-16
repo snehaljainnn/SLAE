@@ -21,6 +21,7 @@ const ALLOWED_CLAUSE_CATEGORIES = [
   'bonus_forfeiture',
   'permanent_exclusion',
   'claim_intimation_trap',
+  'initial_waiting_period',
   'other_exclusion'
 ];
 
@@ -34,6 +35,24 @@ const ALLOWED_HAIRCUT_MODELS = [
   'surrender_haircut',
   'administrative_denial'
 ];
+
+// Deterministic actuarial priors stamped at extraction time so LLM randomness cannot skew TEV
+const CATEGORY_TRIGGER_PRIORS = {
+  room_rent_sublimit: 0.42,
+  copay: 0.65,
+  ped_waiting_period: 0.40,
+  specific_disease_waiting: 0.28,
+  disease_sublimit: 0.30,
+  deductible_excess: 0.55,
+  depreciation_cap: 0.50,
+  surrender_penalty: 0.25,
+  annuity_lockin: 0.35,
+  bonus_forfeiture: 0.25,
+  permanent_exclusion: 0.18,
+  claim_intimation_trap: 0.20,
+  initial_waiting_period: 0.15,
+  other_exclusion: 0.22
+};
 
 const PolicyTypeEnum = z.preprocess((val) => {
   if (typeof val !== 'string') return 'other';
@@ -75,15 +94,6 @@ const ExtractedThreatSchema = z.object({
   severity: SeverityEnum,
   actuarialParams: z.object({
     haircutModel: HaircutModelEnum,
-    /**
-     * Normalized numeric parameter matching haircutModel:
-     * - proportional_deduction: room cap ratio of SI (e.g., 0.01 for 1% SI/day)
-     * - percentage_copay / surrender_haircut: fraction in [0, 1] (e.g., 0.20 for 20%)
-     * - fixed_deductible / sublimit_cap: amount in INR (or fraction <= 1 of SI)
-     * - temporal_denial: waiting period in months (e.g., 36)
-     * - linear_depreciation: annual rate in [0, 1] (e.g., 0.10)
-     * - administrative_denial: estimated denial probability in [0, 1]
-     */
     parameterValue: z.coerce.number().min(0),
     maxCap: z.coerce.number().min(0).optional().default(0),
     triggerProbability: z.coerce.number().min(0.01).max(1)
@@ -97,11 +107,54 @@ const ExtractedThreatSchema = z.object({
   })
 });
 
-const PolicyExtractionSchema = z.object({
+const PolicyExtractionSchema = z.preprocess((raw) => {
+  if (!raw || typeof raw !== 'object') return raw;
+
+  const cleanedThreats = Array.isArray(raw.threats)
+    ? raw.threats
+        .filter((t) => t && typeof t === 'object' && typeof t.verbatimQuote === 'string' && t.verbatimQuote.length >= 15)
+        .map((t, idx) => {
+          const enObj = t.EN && typeof t.EN === 'object' ? t.EN : {};
+          const rawParams = t.actuarialParams && typeof t.actuarialParams === 'object' ? t.actuarialParams : {};
+          const combinedText = `${t.clause || ''} ${enObj.name || ''} ${t.verbatimQuote || ''}`.toLowerCase();
+
+          const rawCat = typeof t.clauseCategory === 'string'
+            ? t.clauseCategory.toLowerCase().trim().replace(/[\s-]+/g, '_')
+            : 'other_exclusion';
+          let category = ALLOWED_CLAUSE_CATEGORIES.includes(rawCat) ? rawCat : 'other_exclusion';
+
+          // Prevent 30-day initial waiting periods from being misclassified as PED waiting periods
+          if (/30\s*days?|first[\s-]month/.test(combinedText) && /initial|commencement|first\s*(30|month)/.test(combinedText)) {
+  category = 'initial_waiting_period';
+}
+
+          return {
+            ...t,
+            id: idx + 1,
+            clauseCategory: category,
+            actuarialParams: {
+              haircutModel: rawParams.haircutModel || 'administrative_denial',
+              parameterValue: rawParams.parameterValue ?? 0,
+              maxCap: rawParams.maxCap ?? 0,
+              triggerProbability: CATEGORY_TRIGGER_PRIORS[category] ?? 0.25
+            },
+            EN: {
+              name: enObj.name || t.clause || 'Policy Restriction',
+              severity: enObj.severity || t.severity || 'Medium',
+              tagExplanation: enObj.tagExplanation || 'This clause places a condition or limit on claim payouts.',
+              laymanTranslation: enObj.laymanTranslation || 'This rule can reduce or delay how much the insurer pays on a claim.',
+              action: enObj.action || 'Check this condition carefully before making a claim or renewing.'
+            }
+          };
+        })
+    : [];
+
+  return { ...raw, threats: cleanedThreats };
+}, z.object({
   policyType: PolicyTypeEnum,
   insurerName: z.string().default('Unknown Insurer'),
   threats: z.array(ExtractedThreatSchema).min(1).max(12)
-});
+}));
 
 const TranslatedThreatItemSchema = z.object({
   id: z.coerce.number().int(),

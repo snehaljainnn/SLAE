@@ -1,143 +1,187 @@
-const pdfParse = require('pdf-extraction');
 const natural = require('natural');
 const { embedTexts, cosineSimilarity } = require('../llm/router');
 
-// Domain-grounded risk retrieval queries spanning Indian Health, Life, Motor & Agri policies
 const RISK_QUERIES = [
-  'exclusions permanent exclusions waiting period pre-existing disease PED 36 months 48 months moratorium',
-  'room rent limit ICU charges proportionate deduction sub-limit capping disease wise limit',
-  'co-payment copay deductible excess out of pocket percentage borne by insured',
-  'surrender value surrender charge early exit paid-up forfeiture annuity lock-in free look cancellation',
-  'depreciation limit salvage value total loss basis of indemnity underinsurance claim intimation timeline'
+  'pre-existing disease waiting period 36 months 48 months exclusions moratorium',
+  'room rent limit ICU charges proportionate deduction sub-limit capping',
+  'co-payment percentage deductible compulsory excess cost sharing out of pocket',
+  'specific disease waiting period 24 months cataract hernia knee replacement 30 days initial waiting',
+  'non-medical expenses list I consumables permanent exclusions claim intimation deadline',
+  'surrender penalty depreciation deduction annuity lock-in bonus forfeiture cancellation'
 ];
 
-const SECTION_HEADER_REGEX =
-  /\n(?=(?:SECTION|CLAUSE|PART|SCHEDULE|PROVISIONS?|EXCLUSIONS?|GENERAL EXCEPTIONS?|WAITING PERIOD|BENEFITS?)\s*[\dA-Z.\-:(]*)/i;
+const RISK_KEYWORDS = [
+  'waiting period',
+  'pre-existing',
+  'excluded',
+  'exclusion',
+  'co-pay',
+  'copay',
+  'co-payment',
+  'room rent',
+  'proportionate',
+  'sub-limit',
+  'sublimit',
+  'deductible',
+  'excess',
+  'moratorium',
+  'depreciation',
+  'surrender',
+  'forfeiture',
+  'intimation',
+  'non-payable',
+  'list i',
+  'instalment',
+  'grace period',
+  'capping'
+];
 
 /**
- * Extracts full text from PDF buffer and splits into overlapping, section-aware chunks
- * with estimated page citations.
+ * Extracts per-page text using pdfjs-dist and splits into overlapping legal-aware chunks.
  */
 async function extractAndChunkPolicy(pdfBuffer, { chunkSize = 1400, overlap = 220 } = {}) {
-  const parsed = await pdfParse(pdfBuffer);
-  const fullText = (parsed.text || '').replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').trim();
-  const numPages = Math.max(1, Number(parsed.numpages) || Math.ceil(fullText.length / 2600));
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const data = new Uint8Array(pdfBuffer);
 
-  if (fullText.length < 100) {
-    throw new Error('Extracted PDF text is empty or scanned-image only (OCR required).');
-  }
+  const loadingTask = pdfjsLib.getDocument({
+    data,
+    useSystemFonts: true,
+    disableFontFace: true,
+    verbosity: 0
+  });
 
-  const rawSections = fullText.split(SECTION_HEADER_REGEX);
+  const pdfDoc = await loadingTask.promise;
+  const numPages = pdfDoc.numPages;
+  const pageTexts = [];
   const chunks = [];
-  let charCursor = 0;
+  let chunkId = 1;
 
-  for (const section of rawSections) {
-    const cleanSection = section.trim();
-    if (!cleanSection) continue;
+  for (let p = 1; p <= numPages; p++) {
+    const page = await pdfDoc.getPage(p);
+    const content = await page.getTextContent();
+    const rawPageText = content.items
+      .map((item) => (typeof item.str === 'string' ? item.str : ''))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
-    const sectionStart = fullText.indexOf(cleanSection, Math.max(0, charCursor - 50));
-    const effectiveStart = sectionStart >= 0 ? sectionStart : charCursor;
+    if (!rawPageText) continue;
+    pageTexts.push(rawPageText);
 
-    if (cleanSection.length <= chunkSize) {
-      const pageNumber = Math.min(
-        numPages,
-        Math.max(1, Math.ceil(((effectiveStart + 1) / fullText.length) * numPages))
-      );
-      chunks.push({
-        chunkId: chunks.length + 1,
-        pageNumber,
-        text: cleanSection
-      });
-    } else {
-      let localOffset = 0;
-      while (localOffset < cleanSection.length) {
-        const slice = cleanSection.slice(localOffset, localOffset + chunkSize).trim();
-        if (slice.length >= 80) {
-          const absStart = effectiveStart + localOffset;
-          const pageNumber = Math.min(
-            numPages,
-            Math.max(1, Math.ceil(((absStart + 1) / fullText.length) * numPages))
-          );
-          chunks.push({
-            chunkId: chunks.length + 1,
-            pageNumber,
-            text: slice
-          });
-        }
-        if (localOffset + chunkSize >= cleanSection.length) break;
-        localOffset += chunkSize - overlap;
+    // Slice each page into overlapping chunks while preserving exact pageNumber
+    let start = 0;
+    while (start < rawPageText.length) {
+      const end = Math.min(rawPageText.length, start + chunkSize);
+      const slice = rawPageText.slice(start, end).trim();
+      if (slice.length >= 60) {
+        chunks.push({
+          chunkId: chunkId++,
+          pageNumber: p,
+          text: slice
+        });
       }
+      if (end >= rawPageText.length) break;
+      start = Math.max(0, end - overlap);
     }
-
-    charCursor = effectiveStart + cleanSection.length;
   }
 
-  return { fullText, numPages, chunks };
+  return {
+    fullText: pageTexts.join('\n\n'),
+    numPages,
+    chunks
+  };
 }
 
 /**
- * Hybrid Retriever (Lexical TF-IDF + Dense gemini-embedding-2 cosine similarity).
- * Returns top-K highest-risk chunks across the entire document, preserving order & page tags.
+ * Hybrid Lexical (TF-IDF + risk keywords) + Dense Vector (gemini-embedding-2) retrieval
+ * with per-page diversity capping (MAX_CHUNKS_PER_PAGE = 2) so the entire PDF is covered.
  */
 async function retrieveRiskChunks(chunks, { topK = 14 } = {}) {
+  if (!Array.isArray(chunks) || chunks.length === 0) return [];
   if (chunks.length <= topK) {
     return chunks.map((c) => ({ ...c, retrievalScore: 1.0 }));
   }
 
-  // 1. Lexical TF-IDF scoring via natural
+  // 1. Lexical TF-IDF + Risk Keyword Scoring
   const tfidf = new natural.TfIdf();
   chunks.forEach((c) => tfidf.addDocument(c.text.toLowerCase()));
 
-  const lexicalScores = new Array(chunks.length).fill(0);
-  for (const query of RISK_QUERIES) {
-    tfidf.tfidfs(query.toLowerCase(), (idx, measure) => {
-      lexicalScores[idx] = Math.max(lexicalScores[idx], measure);
-    });
-  }
-  const maxLex = Math.max(...lexicalScores, 1e-6);
-  const normLex = lexicalScores.map((s) => s / maxLex);
+  const lexicalRaw = chunks.map((chunk, idx) => {
+    const lower = chunk.text.toLowerCase();
+    let score = 0;
+    for (const kw of RISK_KEYWORDS) {
+      if (lower.includes(kw)) score += 1.5;
+      score += tfidf.tfidf(kw, idx) * 0.4;
+    }
+    return score;
+  });
 
-  // 2. Dense semantic scoring via gemini-embedding-2 (with graceful fallback to lexical-only on quota spike)
-  let normDense = new Array(chunks.length).fill(0);
+  const maxLex = Math.max(...lexicalRaw, 1e-6);
+  const lexicalNorm = lexicalRaw.map((s) => s / maxLex);
+
+  // 2. Dense Embedding Scoring via gemini-embedding-2 (graceful fallback to lexical-only on error)
+  let denseNorm = new Array(chunks.length).fill(0);
+  let useDense = false;
+
   try {
-    // Cap dense embedding to top 40 lexical candidates for ultra-fast free-tier latency
-    const candidateIndices = normLex
-      .map((score, idx) => ({ score, idx }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 40)
-      .map((item) => item.idx);
+    const queryVecs = await embedTexts(RISK_QUERIES);
+    const chunkVecs = await embedTexts(chunks.map((c) => c.text.slice(0, 1200)));
 
-    const queryVectors = await embedTexts(RISK_QUERIES);
-    const chunkVectors = await embedTexts(candidateIndices.map((idx) => chunks[idx].text));
-
-    candidateIndices.forEach((origIdx, pos) => {
-      const cVec = chunkVectors[pos];
-      let bestSim = 0;
-      for (const qVec of queryVectors) {
-        bestSim = Math.max(bestSim, cosineSimilarity(cVec, qVec));
-      }
-      normDense[origIdx] = bestSim;
-    });
+    if (queryVecs.length > 0 && chunkVecs.length === chunks.length) {
+      const denseRaw = chunkVecs.map((cVec) => {
+        let best = 0;
+        for (const qVec of queryVecs) {
+          best = Math.max(best, cosineSimilarity(cVec, qVec));
+        }
+        return Math.max(0, best);
+      });
+      const maxDense = Math.max(...denseRaw, 1e-6);
+      denseNorm = denseRaw.map((s) => s / maxDense);
+      useDense = true;
+    }
   } catch (err) {
-    console.warn('[SLAE RAG] Embedding stage skipped (falling back to lexical TF-IDF):', err.message);
+    console.warn('[SLAE Chunker] Embedding step skipped — using lexical TF-IDF:', err.message);
   }
 
-  // 3. Hybrid fusion (0.45 Lexical + 0.55 Dense) + always retain chunk 1 (policy schedule/cover)
-  const scored = chunks.map((chunk, idx) => {
-    const denseActive = normDense[idx] > 0;
-    const fused = denseActive
-      ? 0.45 * normLex[idx] + 0.55 * normDense[idx]
-      : normLex[idx];
+  // 3. Combine Scores (0.55 Dense + 0.45 Lexical when embeddings succeed)
+  const scoredChunks = chunks.map((chunk, idx) => {
+    const combined = useDense
+      ? 0.55 * denseNorm[idx] + 0.45 * lexicalNorm[idx]
+      : lexicalNorm[idx];
     return {
       ...chunk,
-      retrievalScore: Number((idx === 0 ? Math.max(fused, 0.99) : fused).toFixed(4))
+      retrievalScore: Number(combined.toFixed(4))
     };
   });
 
-  return scored
-    .sort((a, b) => b.retrievalScore - a.retrievalScore)
-    .slice(0, topK)
-    .sort((a, b) => a.chunkId - b.chunkId);
+  // 4. Page-Diversity Capping (max 2 chunks per page) so clauses span the full PDF
+  const scoredSorted = [...scoredChunks].sort((a, b) => b.retrievalScore - a.retrievalScore);
+  const selected = [];
+  const pageCounts = new Map();
+  const MAX_CHUNKS_PER_PAGE = 2;
+
+  for (const chunk of scoredSorted) {
+    if (selected.length >= topK) break;
+    const count = pageCounts.get(chunk.pageNumber) || 0;
+    if (count >= MAX_CHUNKS_PER_PAGE) continue;
+    selected.push(chunk);
+    pageCounts.set(chunk.pageNumber, count + 1);
+  }
+
+  // Fill remaining slots if a short PDF had fewer unique pages
+  if (selected.length < topK) {
+    const chosenIds = new Set(selected.map((c) => c.chunkId));
+    for (const chunk of scoredSorted) {
+      if (selected.length >= topK) break;
+      if (!chosenIds.has(chunk.chunkId)) {
+        selected.push(chunk);
+        chosenIds.add(chunk.chunkId);
+      }
+    }
+  }
+
+  // 5. Return in natural reading order (Page 1 -> Page N)
+  return selected.sort((a, b) => a.pageNumber - b.pageNumber || a.chunkId - b.chunkId);
 }
 
 module.exports = {

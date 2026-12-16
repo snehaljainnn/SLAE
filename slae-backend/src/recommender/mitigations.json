@@ -78,6 +78,32 @@
     "parameterOverrides": { "setParameterValue": 12 }
   },
   {
+    "id": "MIT_INITIAL_WAIT_PROTOCOL",
+    "title": "Plan Non-Emergency Care After Day 30 (Accidents Covered Day 1)",
+    "targetCategories": ["initial_waiting_period"],
+    "policyTypes": ["health"],
+    "mechanismType": "claim_protocol",
+    "annualCostRatio": 0,
+    "fixedCostInr": 0,
+    "irdaiReference": "IRDAI Standardized 30-Day Initial Waiting Period Rule",
+    "description": "Prevents automatic rejection on routine illnesses during the first 30 days while remembering that accidental injuries remain covered from Day 1.",
+    "executionStep": "Keep your previous employer or retail policy active until Day 31 if porting, and defer non-urgent diagnostic admissions past the first 30 days.",
+    "parameterOverrides": { "scaleTriggerProb": 0.20 }
+  },
+  {
+    "id": "MIT_INITIAL_WAIT_PROTOCOL",
+    "title": "Plan Non-Emergency Care After Day 30 (Accidents Covered Day 1)",
+    "targetCategories": ["initial_waiting_period"],
+    "policyTypes": ["health"],
+    "mechanismType": "claim_protocol",
+    "annualCostRatio": 0,
+    "fixedCostInr": 0,
+    "irdaiReference": "IRDAI Standardized 30-Day Initial Waiting Period Rule",
+    "description": "Prevents automatic rejection on routine illnesses during the first 30 days while remembering that accidental injuries remain covered from Day 1.",
+    "executionStep": "Keep your previous employer or retail policy active until Day 31 if porting, and defer non-urgent diagnostic admissions past the first 30 days.",
+    "parameterOverrides": { "scaleTriggerProb": 0.20 }
+  },
+  {
     "id": "MIT_SPECIFIC_AILMENT_TIMING",
     "title": "Schedule Elective Named Procedures Post-Waiting Window",
     "targetCategories": ["specific_disease_waiting"],

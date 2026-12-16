@@ -81,7 +81,7 @@ async function callSingleGemini(model, systemInstruction, contents, schema, temp
   return { data: validated, meta: { modelUsed: model, attempt: 1 } };
 }
 
-async function callGroq(systemInstruction, contents, schema, temperature = 0.1, timeoutMs = 20000) {
+async function callGroq(systemInstruction, contents, schema, temperature = 0, timeoutMs = 20000) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY not configured');
 
@@ -122,7 +122,7 @@ async function generateStructuredJSON({
   fallbackFn = null
 }) {
   const models = tier === 'translation' ? TRANSLATION_MODELS : EXTRACTION_MODELS;
-  const temperature = tier === 'translation' ? 0.2 : 0.1;
+  const temperature = tier === 'translation' ? 0.2 : 0;
   const primaryModel = models[0];
   const wakeGroq = new AbortController();
 

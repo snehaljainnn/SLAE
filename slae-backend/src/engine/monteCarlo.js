@@ -1,6 +1,43 @@
-const POLICY_YEARS = [1, 2, 3, 4, 5, 10, 20];
+// Fixed actuarial trigger priors by clause category
+const CATEGORY_TRIGGER_PRIORS = {
+  room_rent_sublimit: 0.42,
+  copay: 0.65,
+  ped_waiting_period: 0.40,
+  initial_waiting_period: 0.15,
+  specific_disease_waiting: 0.28,
+  disease_sublimit: 0.30,
+  deductible_excess: 0.55,
+  depreciation_cap: 0.50,
+  surrender_penalty: 0.25,
+  annuity_lockin: 0.35,
+  bonus_forfeiture: 0.25,
+  permanent_exclusion: 0.18,
+  claim_intimation_trap: 0.20,
+  other_exclusion: 0.22
+};
 
-// Deterministic PRNG (Mulberry32) for Common Random Numbers (CRN) variance reduction
+function getEvaluationHorizons(tenureYears = 5) {
+  const t = Number(tenureYears) || 5;
+  if (t <= 1) {
+    return [
+      { label: 'Month 1', yearNum: 1, elapsedMonths: 0.5 },
+      { label: 'Month 3', yearNum: 1, elapsedMonths: 3 },
+      { label: 'Month 6', yearNum: 1, elapsedMonths: 6 },
+      { label: 'Month 12', yearNum: 1, elapsedMonths: 12 }
+    ];
+  }
+  if (t <= 3) {
+    return [1, 2, 3].map((y) => ({ label: `Year ${y}`, yearNum: y, elapsedMonths: y * 12 - 6 }));
+  }
+  if (t <= 5) {
+    return [1, 2, 3, 4, 5].map((y) => ({ label: `Year ${y}`, yearNum: y, elapsedMonths: y * 12 - 6 }));
+  }
+  if (t <= 10) {
+    return [1, 2, 3, 4, 5, 7, 10].map((y) => ({ label: `Year ${y}`, yearNum: y, elapsedMonths: y * 12 - 6 }));
+  }
+  return [1, 2, 3, 4, 5, 10, 20].map((y) => ({ label: `Year ${y}`, yearNum: y, elapsedMonths: y * 12 - 6 }));
+}
+
 function createSeededRng(seed = 202612) {
   let state = seed >>> 0;
   return function next() {
@@ -17,9 +54,6 @@ function sampleStandardNormal(rng) {
   return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
 }
 
-/**
- * Calibrates annual claim frequency and Log-Normal severity parameters by policy line.
- */
 function getActuarialCalibration(policyType, sumInsured, policyContext = {}) {
   const age = Number(policyContext.policyAgeYears) || 35;
   const hasPed = Boolean(policyContext.hasPed);
@@ -31,7 +65,7 @@ function getActuarialCalibration(policyType, sumInsured, policyContext = {}) {
       return {
         baseLambda: Math.min(0.45, 0.11 * ageMultiplier * pedMultiplier),
         annualTrend: 0.015,
-        severityMedianRatio: 0.34, // median hospitalization ~34% of Sum Insured
+        severityMedianRatio: 0.34,
         sigma: 0.72
       };
     case 'motor':
@@ -65,13 +99,9 @@ function getActuarialCalibration(policyType, sumInsured, policyContext = {}) {
   }
 }
 
-/**
- * Evaluates Equation 2: Clause-Parameterized Actuarial Payout P_t(L; C) for a single claim.
- */
-function evaluateClausePayout(grossLoss, sumInsured, year, threats, rng) {
+function evaluateClausePayout(grossLoss, sumInsured, yearNum, elapsedMonths, threats, rng, hasPed = false) {
   const benchmarkLoss = Math.min(grossLoss, sumInsured);
   let payout = benchmarkLoss;
-  const elapsedMonths = year * 12 - 6; // midpoint of policy year t
 
   for (const threat of threats) {
     if (payout <= 0) break;
@@ -80,18 +110,24 @@ function evaluateClausePayout(grossLoss, sumInsured, year, threats, rng) {
 
     const model = params.haircutModel;
     const val = Number(params.parameterValue) || 0;
-    const pTrig = Math.max(0, Math.min(1, Number(params.triggerProbability) || 0.25));
+    const pTrig =
+      params.triggerProbability !== undefined && params.triggerProbability !== null
+        ? Math.max(0, Math.min(1, Number(params.triggerProbability)))
+        : (CATEGORY_TRIGGER_PRIORS[threat.clauseCategory] ?? 0.25);
 
-    // Check if this specific clause condition is triggered in this trial
-    if (rng() > pTrig) continue;
+    let effectiveTrig = pTrig;
+    if (threat.clauseCategory === 'ped_waiting_period') {
+      effectiveTrig = hasPed ? Math.min(0.85, pTrig * 1.45) : pTrig * 0.15;
+    }
+
+    if (rng() > effectiveTrig) continue;
 
     switch (model) {
       case 'temporal_denial': {
         const isMoratorium =
           val >= 60 || /moratorium/i.test(`${threat.clause} ${threat.EN?.name || ''}`);
         if (isMoratorium) {
-          // IRDAI 60-month moratorium: contestation risk applies only during years 1-5
-          if (year <= 5 && rng() < 0.35) payout = 0;
+          if (yearNum <= 5 && rng() < 0.35) payout = 0;
         } else {
           const waitMonths = val > 0 ? val : 24;
           if (elapsedMonths < waitMonths) payout = 0;
@@ -100,10 +136,8 @@ function evaluateClausePayout(grossLoss, sumInsured, year, threats, rng) {
       }
 
       case 'proportional_deduction': {
-        // Room-rent sub-limit ratio (default 1% of SI/day)
         const roomCapRatio = val > 0 && val < 0.25 ? val : 0.01;
         const allowedDailyRoom = roomCapRatio * sumInsured;
-        // Assume ~22% of gross hospitalization bill is room rent across ~4 days
         const impliedDailyRoom = (0.22 * grossLoss) / 4;
         if (impliedDailyRoom > allowedDailyRoom && allowedDailyRoom > 0) {
           const propFactor = Math.max(0.35, allowedDailyRoom / impliedDailyRoom);
@@ -134,14 +168,14 @@ function evaluateClausePayout(grossLoss, sumInsured, year, threats, rng) {
 
       case 'linear_depreciation': {
         const annualDep = val > 1 ? val / 100 : val > 0 ? val : 0.10;
-        const cumDep = Math.min(0.75, annualDep * year);
+        const cumDep = Math.min(0.75, annualDep * yearNum);
         payout *= Math.max(0.25, 1 - cumDep);
         break;
       }
 
       case 'surrender_haircut': {
         const basePenalty = val > 1 ? val / 100 : val > 0 ? val : 0.30;
-        const decayedPenalty = basePenalty * Math.exp(-0.22 * (year - 1));
+        const decayedPenalty = basePenalty * Math.exp(-0.22 * (yearNum - 1));
         payout *= Math.max(0.15, 1 - decayedPenalty);
         break;
       }
@@ -158,10 +192,6 @@ function evaluateClausePayout(grossLoss, sumInsured, year, threats, rng) {
   return Math.max(0, Math.min(sumInsured, payout));
 }
 
-/**
- * Runs N=10,000 Monte Carlo iterations across policy horizons to compute TEV,
- * expected salvage payout (INR), 95% Conditional Value at Risk (CVaR_95), and riskCurve.
- */
 function runMonteCarloEngine({
   threats = [],
   policyType = 'health',
@@ -172,6 +202,9 @@ function runMonteCarloEngine({
   seed = 202612
 }) {
   const sumInsured = Math.max(50000, Number(policyContext.sumInsured) || 500000);
+  const policyTenureYears = Number(policyContext.policyTenureYears) || 5;
+  const horizons = getEvaluationHorizons(policyTenureYears);
+
   const calib = getActuarialCalibration(policyType, sumInsured, policyContext);
   const mu = Math.log(sumInsured * calib.severityMedianRatio);
   const sigma = calib.sigma;
@@ -185,30 +218,35 @@ function runMonteCarloEngine({
   let totalActualPaid = 0;
   let totalClaimEvents = 0;
 
-  for (const year of POLICY_YEARS) {
-    const lambdaT = Math.min(0.75, calib.baseLambda * (1 + calib.annualTrend * (year - 1)));
+  for (const h of horizons) {
+    const lambdaT = Math.min(0.75, calib.baseLambda * (1 + calib.annualTrend * (h.yearNum - 1)));
     let yearBenchmarkSum = 0;
     let yearPayoutSum = 0;
 
     for (let i = 0; i < iterations; i++) {
-      // Draw Bernoulli claim trigger and Log-Normal severity on every step to preserve CRN alignment
       const triggerDraw = rng();
       const z = sampleStandardNormal(rng);
       const grossLoss = Math.exp(mu + sigma * z);
       const benchmark = Math.min(grossLoss, sumInsured);
 
       if (triggerDraw < lambdaT) {
-        const realizedPayout = evaluateClausePayout(grossLoss, sumInsured, year, threats, rng);
+        const realizedPayout = evaluateClausePayout(
+          grossLoss,
+          sumInsured,
+          h.yearNum,
+          h.elapsedMonths,
+          threats,
+          rng,
+          Boolean(policyContext.hasPed)
+        );
         yearBenchmarkSum += benchmark;
         yearPayoutSum += realizedPayout;
         totalClaimEvents += 1;
 
-        // Collect subsample of shortfalls for CVaR_95 tail-risk estimation
         if (i % 5 === 0) {
           shortfalls.push(Math.max(0, benchmark - realizedPayout));
         }
       } else {
-        // Consume one rng() call so PRNG sequence stays aligned across counterfactual runs
         rng();
       }
     }
@@ -218,18 +256,17 @@ function runMonteCarloEngine({
     totalBenchmarkPaid += yearBenchmarkSum;
     totalActualPaid += yearPayoutSum;
 
-    // Effective year risk incorporates residual claim haircut + obfuscation dispute friction
     const effectiveRetention = srrT * (1 - gamma * obfuscationIndex);
     const yearRiskPct = Math.round(Math.max(0, Math.min(100, (1 - effectiveRetention) * 100)));
 
     riskCurve.push({
-      year: `Year ${year}`,
+      year: h.label,
       risk: yearRiskPct,
       salvageRatio: Number((srrT * 100).toFixed(1))
     });
   }
 
-  const meanSrr = sumSrr / POLICY_YEARS.length;
+  const meanSrr = sumSrr / horizons.length;
   const rawTev = 100 * (1 - gamma * obfuscationIndex) * meanSrr;
   const tevScore = Math.round(Math.max(5, Math.min(99, rawTev)));
 
@@ -238,7 +275,6 @@ function runMonteCarloEngine({
   const avgRealizedPerClaim =
     totalClaimEvents > 0 ? totalActualPaid / totalClaimEvents : avgBenchmarkPerClaim;
 
-  // Compute 95% Expected Shortfall (CVaR_0.95)
   shortfalls.sort((a, b) => a - b);
   const varIndex = Math.floor(0.95 * shortfalls.length);
   const tailSlice = shortfalls.slice(varIndex);
@@ -255,6 +291,7 @@ function runMonteCarloEngine({
     expectedSalvageInr: Math.round(avgRealizedPerClaim),
     cvar95Inr,
     sumInsured,
+    policyTenureYears,
     riskCurve
   };
 }

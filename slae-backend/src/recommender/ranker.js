@@ -8,15 +8,18 @@ function cloneThreats(threats) {
 }
 
 /**
- * Applies a countermeasure's parameterOverrides to all matching threats in a cloned clause set.
+ * Applies a countermeasure's parameterOverrides to matching threats in a cloned clause set.
+ * If targetThreatId is provided, ONLY that specific clause card is modified.
  */
-function applyMitigationToThreats(threats, mitigation) {
+function applyMitigationToThreats(threats, mitigation, targetThreatId = null) {
   const cloned = cloneThreats(threats);
   const targets = new Set(mitigation.targetCategories || []);
   const ov = mitigation.parameterOverrides || {};
 
   for (const threat of cloned) {
-    if (!targets.has(threat.clauseCategory)) continue;
+    if (targetThreatId !== null && Number(threat.id) !== Number(targetThreatId)) continue;
+    if (targetThreatId === null && !targets.has(threat.clauseCategory)) continue;
+
     const params = threat.actuarialParams || {};
 
     if (ov.mitigatedCompletely) {
@@ -26,14 +29,20 @@ function applyMitigationToThreats(threats, mitigation) {
       params.parameterValue = ov.setParameterValue;
     }
     if (typeof ov.scaleParameterValue === 'number') {
-      params.parameterValue = Number((params.parameterValue * ov.scaleParameterValue).toFixed(4));
+      const currentVal = Number(params.parameterValue) || 0;
+      params.parameterValue = Number((currentVal * ov.scaleParameterValue).toFixed(4));
     }
     if (typeof ov.scaleTriggerProb === 'number') {
+      const currentTrig =
+        params.triggerProbability !== undefined && params.triggerProbability !== null
+          ? Number(params.triggerProbability)
+          : 0.25;
       params.triggerProbability = Math.max(
         0.01,
-        Number((params.triggerProbability * ov.scaleTriggerProb).toFixed(4))
+        Number((currentTrig * ov.scaleTriggerProb).toFixed(4))
       );
     }
+
     threat.actuarialParams = params;
   }
 
@@ -49,8 +58,8 @@ function lexicalSimilarity(textA, textB) {
   tfidf.addDocument(textB.toLowerCase());
 
   const terms = new Set([
-    ...textA.toLowerCase().match(/[a-z]{3,}/g) || [],
-    ...textB.toLowerCase().match(/[a-z]{3,}/g) || []
+    ...(textA.toLowerCase().match(/[a-z]{3,}/g) || []),
+    ...(textB.toLowerCase().match(/[a-z]{3,}/g) || [])
   ]);
 
   let dot = 0;
@@ -192,7 +201,7 @@ async function recommendCountermeasures({
     })
     .sort((a, b) => b.utilityScore - a.utilityScore);
 
-  // Also compute combined impact of top-3 countermeasures for dashboard preview
+  // Combined impact of top-3 countermeasures for dashboard preview
   const topIds = ranked.slice(0, 3).map((r) => r.id);
   const topBundleSummary = simulateCountermeasureBundle({
     threats,
@@ -211,6 +220,7 @@ async function recommendCountermeasures({
 
 /**
  * Interactive bundle simulator for POST /api/simulate-bundle (<20ms local execution).
+ * Supports both per-card scoped keys ("threatId::mitigationId") and policy-wide IDs ("mitigationId").
  */
 function simulateCountermeasureBundle({
   threats,
@@ -221,14 +231,33 @@ function simulateCountermeasureBundle({
   baselineSimulation
 }) {
   const sumInsured = Math.max(50000, Number(policyContext.sumInsured) || 500000);
-  const selectedMitigations = mitigationsCatalog.filter((m) => selectedIds.includes(m.id));
+  const catalogById = new Map(mitigationsCatalog.map((m) => [m.id, m]));
 
   let bundledThreats = cloneThreats(threats);
+  const billedMitigationIds = new Set();
   let totalAnnualCostInr = 0;
 
-  for (const mit of selectedMitigations) {
-    bundledThreats = applyMitigationToThreats(bundledThreats, mit);
-    totalAnnualCostInr += Math.round(mit.annualCostRatio * sumInsured + (mit.fixedCostInr || 0));
+  for (const rawKey of selectedIds) {
+    const keyStr = String(rawKey);
+    let targetThreatId = null;
+    let mitigationId = keyStr;
+
+    if (keyStr.includes('::')) {
+      const [tPart, mPart] = keyStr.split('::');
+      targetThreatId = Number(tPart);
+      mitigationId = mPart;
+    }
+
+    const mit = catalogById.get(mitigationId);
+    if (!mit) continue;
+
+    bundledThreats = applyMitigationToThreats(bundledThreats, mit, targetThreatId);
+
+    // Charge each unique paid rider at most once even if applied across multiple clauses
+    if (!billedMitigationIds.has(mit.id)) {
+      billedMitigationIds.add(mit.id);
+      totalAnnualCostInr += Math.round(mit.annualCostRatio * sumInsured + (mit.fixedCostInr || 0));
+    }
   }
 
   const sim = runMonteCarloEngine({
