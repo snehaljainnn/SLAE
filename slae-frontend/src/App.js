@@ -36,10 +36,11 @@ import {
 import PolicyContextBar from "./components/PolicyContextBar";
 import StylometryCard from "./components/StylometryCard";
 import CountermeasurePanel from "./components/CountermeasurePanel";
+import MeetSlaeSection from "./components/MeetSlaeSection";
 import "./App.css";
 
 /* ==========================================================
-   API ENDPOINT RESOLUTION (Supports both root URL & /api/analyze)
+   API ENDPOINT RESOLUTION
 ========================================================== */
 
 const RAW_API = process.env.REACT_APP_API_URL || "http://localhost:8080";
@@ -52,7 +53,7 @@ const TRANSLATE_URL = `${API_BASE}/api/translate`;
 const MAX_FILE_SIZE = 15 * 1024 * 1024;
 
 /* ==========================================================
-   UI CHROME TRANSLATIONS
+   PLAIN-ENGLISH & REGIONAL UI TRANSLATIONS
 ========================================================== */
 
 const translations = {
@@ -64,60 +65,53 @@ const translations = {
     hero1: "Understand the",
     hero2: "fine print.",
     heroDescription:
-      "Insurance shouldn't feel like a guessing game. Discover the conditions behind your coverage, quantify hidden payout haircuts, and simulate actionable countermeasures before making a decision.",
+      "Insurance shouldn't feel like a guessing game. Uncover hidden deductions in your policy, see how much your claim is truly likely to pay, and test simple ways to protect yourself.",
     explore: "See how it works",
-    aboutEyebrow: "MEET SLAE",
-    aboutTitle: "Clarity, beyond the paperwork.",
-    aboutBody:
-      "SLAE stands for Stochastic Linguistic Arbitrage Engine. It combines clause-aware retrieval, linguistic stylometry, and counterfactual Monte Carlo simulation to identify restrictive clauses and rank countermeasures by salvage value recovered.",
     howEyebrow: "A SIMPLER PROCESS",
     howTitle: "Three steps to a clearer policy.",
-    step1: "Share your document",
-    step1Body: "Upload your insurance policy PDF and optional coverage details.",
-    step2: "Quantify hidden traps",
-    step2Body: "Review verified clauses, page citations, and baseline salvage risk.",
-    step3: "Simulate countermeasures",
-    step3Body: "Toggle IRDAI-backed riders and protocols to see real-time risk reduction.",
+    step1: "Upload your PDF",
+    step1Body: "Drop your insurance policy PDF and optional coverage details.",
+    step2: "See hidden traps clearly",
+    step2Body: "Read plain-English summaries with exact page quotes from your policy.",
+    step3: "Test smart fixes",
+    step3Body: "Click 'Try This Fix' on recommended steps to watch your safety score rise.",
     uploadEyebrow: "READY WHEN YOU ARE",
     uploadTitle: "Let's look at your policy.",
-    uploadBody: "Upload your insurance document and let SLAE quantify the conditions that matter.",
+    uploadBody: "Upload your insurance document and let SLAE explain the rules that actually affect your claim.",
     drop: "Drop your PDF here",
     browse: "or click to choose a file",
     fileInfo: "PDF format · Maximum 15 MB",
     privacy: "Your document is processed securely by the SLAE analysis engine.",
     loadingEyebrow: "ANALYSIS IN PROGRESS",
-    loadingTitle: "Looking beyond the headlines.",
-    loadingBody: "SLAE is indexing clauses, running 10,000 Monte Carlo trials, and ranking countermeasures.",
+    loadingTitle: "Reading through the fine print.",
+    loadingBody: "SLAE is scanning every page of your policy, checking hidden limits, and finding the best fixes.",
     loadingFile: "Document being analyzed",
     dashboardHeading: "Policy Safety Dashboard",
-    dashboardSubtitle: "Calibrated salvage valuation & prescriptive countermeasure simulator.",
-    safety: "True Expected Value",
+    dashboardSubtitle: "Plain-English breakdown of your policy's hidden rules and how to protect your claim.",
+    safety: "Policy Safety Score",
     findings: "The Traps We Found",
-    plain: "In plain English:",
+    plain: "What does it mean?",
     means: "What this means:",
-    protect: "Immediate safeguard:",
-    why: "Technical mechanism:",
-    scoreMessage: "Baseline policy salvage score:",
-    scoreExplanation:
-      "This score combines Monte Carlo expected claim recovery across policy years with the document's Linguistic Obfuscation Index.",
+    protect: "What you should do:",
+    scoreMessage: "Your policy safety score:",
     scoreFollowup:
-      "Toggle any recommended countermeasure on the right to simulate how much salvage value you recover and watch the green curve compress risk below.",
-    timeline: "Baseline vs. Mitigated Risk Timeline",
-    timelineDesc: "Compare unmitigated clause risk (terracotta) against your selected countermeasures (forest green).",
-    riskValue: "Baseline Risk",
-    mitigatedRiskValue: "Mitigated Risk",
-    chartNote: "Generated from 10,000 Common-Random-Number Monte Carlo claim simulations per policy horizon.",
+      "Click 'Try This Fix' on any suggestion on the right to see how much extra protection you gain and watch the green curve drop your risk below.",
+    timeline: "Your Risk Over Time",
+    timelineDesc: "See how likely your claim could face deductions each year — and how much safer it gets when you apply fixes (green).",
+    riskValue: "Current Risk",
+    mitigatedRiskValue: "Risk After Fixes",
+    chartNote: "Estimated across 10,000 simulated claim scenarios based on the exact rules found in your PDF.",
     high: "High",
     medium: "Medium",
     low: "Low",
     risk: "Risk",
-    noFindings: "No restrictive policy conditions were returned.",
+    noFindings: "No restrictive policy conditions were found.",
     another: "Analyze another policy",
     footerLine: "Making complex insurance language easier to understand.",
     developed: "Developed & Designed by",
     role: "MBA Tech · 3rd Year",
     footerDisclaimer:
-      "SLAE provides quantitative AI-assisted policy analysis. Verify important findings against your original policy schedule.",
+      "SLAE provides AI-assisted policy analysis for consumer awareness. Verify important details against your original policy schedule.",
     errorPDF: "Please choose a valid PDF document.",
     errorSize: "Please select a PDF smaller than 15 MB.",
     errorData: "The analysis service returned incomplete data.",
@@ -132,15 +126,12 @@ const translations = {
     hero2: "अब आसान।",
     heroDescription: "अपनी बीमा पॉलिसी की छिपी शर्तों को पहचानें और सही उपाय चुनकर अपना क्लेम सुरक्षित करें।",
     explore: "कैसे काम करता है",
-    aboutEyebrow: "SLAE को जानें",
-    aboutTitle: "कागज़ों से आगे की स्पष्टता।",
-    aboutBody: "SLAE बीमा पॉलिसी की जटिल शर्तों की पहचान कर मोंटे कार्लो सिमुलेशन द्वारा सर्वोत्तम सुरक्षा उपाय सुझाता है।",
     howEyebrow: "एक आसान प्रक्रिया",
     howTitle: "तीन चरणों में पॉलिसी समझें।",
     step1: "दस्तावेज़ अपलोड करें",
     step1Body: "अपनी बीमा पॉलिसी PDF के रूप में चुनें।",
     step2: "महत्वपूर्ण शर्तें जानें",
-    step2Body: "पॉलिसी की सीमाओं और कटौतियों को समझें।",
+    step2Body: "पॉलिसी की सीमाओं और कटौतियों को आसान भाषा में समझें।",
     step3: "सुरक्षा उपाय आज़माएँ",
     step3Body: "उपाय चुनें और वास्तविक लाभ देखें।",
     uploadEyebrow: "यहाँ से शुरू करें",
@@ -152,24 +143,22 @@ const translations = {
     privacy: "विश्लेषण के लिए दस्तावेज़ AI सेवा को भेजा जाएगा।",
     loadingEyebrow: "विश्लेषण जारी है",
     loadingTitle: "आपकी पॉलिसी पढ़ी जा रही है।",
-    loadingBody: "SLAE आपकी पॉलिसी के नियमों और सुरक्षा उपायों की गणना कर रहा है।",
+    loadingBody: "SLAE आपकी पॉलिसी के सभी पन्नों और सुरक्षा उपायों की जाँच कर रहा है।",
     loadingFile: "दस्तावेज़ का विश्लेषण",
     dashboardHeading: "पॉलिसी सुरक्षा डैशबोर्ड",
-    dashboardSubtitle: "बीमा की शर्तों को आसान भाषा में समझें और सुरक्षा उपाय चुनें।",
-    safety: "सुरक्षा स्कोर (TEV)",
+    dashboardSubtitle: "बीमा की शर्तों को आसान भाषा में समझें और अपने क्लेम को सुरक्षित करें।",
+    safety: "पॉलिसी सुरक्षा स्कोर",
     findings: "पहचानी गई महत्वपूर्ण शर्तें",
-    plain: "सरल शब्दों में:",
+    plain: "इसका क्या मतलब है?",
     means: "इसका क्या मतलब है:",
-    protect: "तत्काल सुरक्षा कदम:",
-    why: "तकनीकी कारण:",
-    scoreMessage: "आपकी पॉलिसी का आधार स्कोर:",
-    scoreExplanation: "यह स्कोर मोंटे कार्लो क्लेम सिमुलेशन और भाषाई जटिलता पर आधारित है।",
-    scoreFollowup: "दाईं ओर दिए गए सुरक्षा उपायों को चुनें और नीचे हरे ग्राफ़ में जोखिम कम होते देखें।",
-    timeline: "जोखिम समयरेखा (आधार बनाम सुधारा हुआ)",
-    timelineDesc: "विभिन्न वर्षों में आधार जोखिम और सुधरे हुए जोखिम की तुलना देखें।",
-    riskValue: "आधार जोखिम",
-    mitigatedRiskValue: "सुधारा हुआ जोखिम",
-    chartNote: "यह चार्ट 10,000 मोंटे कार्लो सिमुलेशन पर आधारित है।",
+    protect: "आपको क्या करना चाहिए:",
+    scoreMessage: "आपकी पॉलिसी का सुरक्षा स्कोर:",
+    scoreFollowup: "दाईं ओर किसी भी उपाय पर क्लिक करें और नीचे हरे ग्राफ़ में जोखिम कम होते देखें।",
+    timeline: "समय के साथ आपका जोखिम",
+    timelineDesc: "हर साल क्लेम कटौती का जोखिम और उपाय चुनने के बाद मिलने वाली सुरक्षा (हरा रंग) देखें।",
+    riskValue: "वर्तमान जोखिम",
+    mitigatedRiskValue: "उपाय के बाद जोखिम",
+    chartNote: "आपकी PDF में मिले नियमों के आधार पर 10,000 क्लेम सिमुलेशन से अनुमानित।",
     high: "उच्च",
     medium: "मध्यम",
     low: "कम",
@@ -194,15 +183,12 @@ const translations = {
     hero2: "आता स्पष्ट.",
     heroDescription: "तुमच्या विमा पॉलिसीतील महत्त्वाच्या अटी आणि संरक्षण उपाय सोप्या भाषेत समजून घ्या.",
     explore: "कसे काम करते",
-    aboutEyebrow: "SLAE बद्दल",
-    aboutTitle: "कागदपत्रांच्या पलीकडील स्पष्टता.",
-    aboutBody: "SLAE विमा पॉलिसीतील गुंतागुंतीच्या अटी ओळखून योग्य संरक्षण उपाय सुचवते.",
     howEyebrow: "सोपी प्रक्रिया",
     howTitle: "तीन टप्प्यांत पॉलिसी समजून घ्या.",
     step1: "दस्तऐवज अपलोड करा",
     step1Body: "तुमची विमा पॉलिसी PDF निवडा.",
     step2: "महत्त्वाच्या अटी पाहा",
-    step2Body: "अटी, अपवाद आणि मर्यादा तपासा.",
+    step2Body: "अटी, अपवाद आणि मर्यादा सोप्या भाषेत तपासा.",
     step3: "उपाय तपासा",
     step3Body: "योग्य पर्याय निवडून जोखीम कमी करा.",
     uploadEyebrow: "सुरुवात करा",
@@ -218,20 +204,18 @@ const translations = {
     loadingFile: "दस्तऐवज तपासणी",
     dashboardHeading: "पॉलिसी सुरक्षा डॅशबोर्ड",
     dashboardSubtitle: "विम्याच्या अटी सोप्या भाषेत समजून घ्या.",
-    safety: "सुरक्षा गुण (TEV)",
+    safety: "पॉलिसी सुरक्षा गुण",
     findings: "आढळलेल्या महत्त्वाच्या अटी",
-    plain: "सोप्या शब्दांत:",
+    plain: "याचा अर्थ काय?",
     means: "याचा अर्थ:",
-    protect: "तात्काळ उपाय:",
-    why: "हे महत्त्वाचे का आहे:",
-    scoreMessage: "या पॉलिसीचा मूळ गुण:",
-    scoreExplanation: "हा गुण मोंटे कार्लो सिमुलेशन आणि दस्तऐवजाच्या स्पष्टतेवर आधारित आहे.",
+    protect: "तुम्ही काय करावे:",
+    scoreMessage: "या पॉलिसीचा सुरक्षा गुण:",
     scoreFollowup: "उजवीकडील उपाय निवडा आणि खालील हिरव्या आलेखात जोखीम कमी होताना पाहा.",
-    timeline: "जोखीम कालरेषा",
+    timeline: "कालानुसार तुमची जोखीम",
     timelineDesc: "मूळ जोखीम आणि उपाय केल्यानंतरची जोखीम तुलना पाहा.",
-    riskValue: "मूळ जोखीम",
-    mitigatedRiskValue: "सुधारित जोखीम",
-    chartNote: "10,000 मोंटे कार्लो सिमुलेशनवर आधारित.",
+    riskValue: "सध्याची जोखीम",
+    mitigatedRiskValue: "उपायानंतरची जोखीम",
+    chartNote: "तुमच्या PDF मधील नियमांवर आधारित 10,000 सिमुलेशनवरून अनुमानित.",
     high: "उच्च",
     medium: "मध्यम",
     low: "कमी",
@@ -256,15 +240,12 @@ const translations = {
     hero2: "હવે સ્પષ્ટ.",
     heroDescription: "તમારી વીમા પોલિસીની મહત્વપૂર્ણ શરતો અને સુરક્ષા ઉપાયો સરળ ભાષામાં સમજો.",
     explore: "કેવી રીતે કામ કરે",
-    aboutEyebrow: "SLAE વિશે",
-    aboutTitle: "કાગળથી આગળની સ્પષ્ટતા.",
-    aboutBody: "SLAE વીમા પોલિસીની જટિલ શરતો ઓળખીને યોગ્ય સુરક્ષા ઉપાયો સૂચવે છે.",
     howEyebrow: "સરળ પ્રક્રિયા",
     howTitle: "ત્રણ પગલાંમાં પોલિસી સમજો.",
     step1: "દસ્તાવેજ અપલોડ કરો",
     step1Body: "તમારી વીમા પોલિસી PDF પસંદ કરો.",
     step2: "મહત્વપૂર્ણ શરતો જુઓ",
-    step2Body: "શરતો, અપવાદો અને મર્યાદાઓ સમજો.",
+    step2Body: "શરતો, અપવાદો અને મર્યાદાઓ સરળ ભાષામાં સમજો.",
     step3: "ઉપાયો ચકાસો",
     step3Body: "યોગ્ય વિકલ્પ પસંદ કરીને જોખમ ઘટાડો.",
     uploadEyebrow: "અહીંથી શરૂ કરો",
@@ -280,20 +261,18 @@ const translations = {
     loadingFile: "દસ્તાવેજની તપાસ",
     dashboardHeading: "પોલિસી સુરક્ષા ડેશબોર્ડ",
     dashboardSubtitle: "વીમાની શરતો સરળ ભાષામાં સમજો.",
-    safety: "સુરક્ષા સ્કોર (TEV)",
+    safety: "પોલિસી સુરક્ષા સ્કોર",
     findings: "મહત્વપૂર્ણ શરતો",
-    plain: "સરળ શબ્દોમાં:",
+    plain: "આનો અર્થ શું થાય?",
     means: "આનો અર્થ:",
-    protect: "તાત્કાલિક સુરક્ષા પગલું:",
-    why: "આ કેમ મહત્વનું છે:",
-    scoreMessage: "આ પોલિસીનો મૂળ સ્કોર:",
-    scoreExplanation: "આ સ્કોર મોન્ટે કાર્લો સિમ્યુલેશન અને દસ્તાવેજની સ્પષ્ટતા પર આધારિત છે.",
+    protect: "તમારે શું કરવું જોઈએ:",
+    scoreMessage: "તમારી પોલિસીનો સુરક્ષા સ્કોર:",
     scoreFollowup: "જમણી બાજુના ઉપાયો પસંદ કરો અને નીચેના લીલા ગ્રાફમાં જોખમ ઘટતું જુઓ.",
-    timeline: "જોખમ સમયરેખા",
-    timelineDesc: "મૂળ જોખમ અને ઉપાય પછીના જોખમની તુલના જુઓ.",
-    riskValue: "મૂળ જોખમ",
-    mitigatedRiskValue: "સુધારેલ જોખમ",
-    chartNote: "10,000 મોન્ટે કાર્લો સિમ્યુલેશન પર આધારિત.",
+    timeline: "સમય સાથે તમારું જોખમ",
+    timelineDesc: "વર્તમાન જોખમ અને ઉપાય પછીના જોખમની તુલના જુઓ.",
+    riskValue: "વર્તમાન જોખમ",
+    mitigatedRiskValue: "ઉપાય પછીનું જોખમ",
+    chartNote: "તમારી PDF ના નિયમો પર આધારિત 10,000 સિમ્યુલેશન પરથી અંદાજિત.",
     high: "ઉચ્ચ",
     medium: "મધ્યમ",
     low: "ઓછું",
@@ -334,6 +313,51 @@ function getSeverity(threat, localizedContent) {
     return "LOW";
   }
   return "OTHER";
+}
+
+function renderPayoutMeaning(language, enteredCover, displayScore, effectiveTenurePayout) {
+  const coverStr = `₹${enteredCover.toLocaleString("en-IN")}`;
+  const payoutStr = `₹${effectiveTenurePayout.toLocaleString("en-IN")}`;
+
+  if (language === "HI") {
+    return (
+      <>
+        आपकी चुनी गई पॉलिसी राशि <strong>{coverStr}</strong> और निकाले गए{" "}
+        <strong>{displayScore}/100 TEV सुरक्षा स्कोर</strong> के आधार पर, पॉलिसी की अवधि पूरी होने
+        तक वेटिंग पीरियड, को-पे और छिपी कटौतियों के बाद आपको लगभग{" "}
+        <strong>{payoutStr}</strong> का वास्तविक भुगतान मूल्य मिलने की संभावना है।
+      </>
+    );
+  }
+  if (language === "MR") {
+    return (
+      <>
+        तुम्ही निवडलेल्या <strong>{coverStr}</strong> विमा रकमेनुसार आणि{" "}
+        <strong>{displayScore}/100 TEV सुरक्षा गुणांनुसार</strong>, प्रतीक्षा कालावधी, को-पे आणि
+        इतर कपातीनंतर पॉलिसीच्या कालावधीअखेर तुम्हाला सुमारे <strong>{payoutStr}</strong> इतके
+        प्रत्यक्ष क्लेम मूल्य मिळण्याची शक्यता आहे.
+      </>
+    );
+  }
+  if (language === "GU") {
+    return (
+      <>
+        તમારી પસંદ કરેલી <strong>{coverStr}</strong> પોલિસી રકમ અને{" "}
+        <strong>{displayScore}/100 TEV સુરક્ષા સ્કોર</strong> મુજબ, વેઇટિંગ પીરિયડ, કો-પે અને
+        છુપાયેલી કપાત પછી પોલિસીની મુદત પૂર્ણ થતાં તમને અંદાજે <strong>{payoutStr}</strong> ની
+        વાસ્તવિક ચુકવણી કિંમત મળવાની શક્યતા છે.
+      </>
+    );
+  }
+
+  return (
+    <>
+      Based on your entered policy cover of <strong>{coverStr}</strong> and your calculated TEV
+      safety score of <strong>{displayScore}/100</strong>, you can realistically expect an effective
+      payout value of <strong>{payoutStr}</strong> by the end of your policy tenure — after
+      accounting for waiting periods, co-pays, and fine-print deductions.
+    </>
+  );
 }
 
 const severityStyles = {
@@ -473,7 +497,7 @@ function HeroIllustration() {
         transition={{ duration: 4, repeat: Infinity }}
       >
         <Search size={19} />
-        <span>Quantifying salvage risk</span>
+        <span>Spotting hidden clauses</span>
       </motion.div>
       <motion.div
         className="art-mini-card mini-card-bottom"
@@ -481,7 +505,7 @@ function HeroIllustration() {
         transition={{ duration: 5, repeat: Infinity, delay: 0.6 }}
       >
         <CheckCircle2 size={19} />
-        <span>Simulating countermeasures</span>
+        <span>Testing smart fixes</span>
       </motion.div>
     </div>
   );
@@ -612,7 +636,7 @@ function LoadingPage({ t, file }) {
 }
 
 /* ==========================================================
-   CLASSIC DASHBOARD WITH COUNTERFACTUAL COUNTERMEASURES
+   PLAIN-ENGLISH POLICY SAFETY DASHBOARD
 ========================================================== */
 
 function ClassicDashboard({
@@ -629,6 +653,13 @@ function ClassicDashboard({
   const baseScore = Math.max(0, Math.min(100, Number(analysisData.tevScore) || 0));
   const displayScore =
     selectedIds.length > 0 && bundleState ? bundleState.mitigatedTevScore : baseScore;
+
+  const enteredCover = Number(
+    analysisData.baselineMetrics?.sumInsured ||
+      analysisData.policyContext?.sumInsured ||
+      500000
+  );
+  const effectiveTenurePayout = Math.round((displayScore / 100) * enteredCover);
 
   const threats = Array.isArray(analysisData.threats) ? analysisData.threats : [];
   const countermeasures = Array.isArray(analysisData.countermeasures)
@@ -679,7 +710,7 @@ function ClassicDashboard({
         </div>
 
         <div className="classic-dashboard-grid">
-          {/* LEFT PANEL: TEV GAUGE + ACTUARIAL & STYLOMETRY METRICS */}
+          {/* LEFT PANEL: SAFETY GAUGE + TEV PAYOUT & READABILITY SUMMARY */}
           <motion.section
             className="classic-score-panel"
             initial={{ opacity: 0, x: -15 }}
@@ -736,18 +767,20 @@ function ClassicDashboard({
                 baselineMetrics={analysisData.baselineMetrics}
                 bundleState={bundleState}
                 selectedCount={selectedIds.length}
+                baseScore={baseScore}
               />
 
               <div className="classic-divider" />
 
               <p>
-                <strong>{t.plain}</strong> {t.scoreExplanation}
+                <strong>{t.plain}</strong>{" "}
+                {renderPayoutMeaning(language, enteredCover, displayScore, effectiveTenurePayout)}
               </p>
               <p>{t.scoreFollowup}</p>
             </div>
           </motion.section>
 
-          {/* RIGHT PANEL: CLAUSE CARDS + VERIFIED QUOTES + COUNTERMEASURES */}
+          {/* RIGHT PANEL: PLAIN-ENGLISH CLAUSE CARDS + SMART FIXES */}
           <motion.section
             className="classic-findings-panel"
             initial={{ opacity: 0, x: 15 }}
@@ -821,14 +854,9 @@ function ClassicDashboard({
                       </p>
                     </div>
 
-                    {localizedThreat.tagExplanation && (
-                      <p className="classic-context">
-                        <strong>{t.why}</strong> {localizedThreat.tagExplanation}
-                      </p>
-                    )}
-
                     <CountermeasurePanel
                       threat={threat}
+                      technicalReason={localizedThreat.tagExplanation || ""}
                       matchedCountermeasures={matchedCountermeasures}
                       translatedCountermeasuresMap={
                         language !== "EN" ? translatedLangData?.countermeasuresMap || {} : {}
@@ -998,14 +1026,15 @@ export default function App() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [error, setError] = useState("");
 
-  // Actuarial input context
+  // Optional coverage inputs
   const [policyContext, setPolicyContext] = useState({
     sumInsured: 500000,
+    policyTenureYears: 5,
     policyAgeYears: 35,
     hasPed: false,
   });
 
-  // Counterfactual countermeasure simulation state
+  // Countermeasure simulation state
   const [selectedCountermeasureIds, setSelectedCountermeasureIds] = useState([]);
   const [bundleState, setBundleState] = useState(null);
   const [simulating, setSimulating] = useState(false);
@@ -1151,6 +1180,7 @@ export default function App() {
     formData.append("sumInsured", String(policyContext.sumInsured));
     formData.append("policyAgeYears", String(policyContext.policyAgeYears));
     formData.append("hasPed", String(policyContext.hasPed));
+    formData.append("policyTenureYears", String(policyContext.policyTenureYears || 5));
 
     try {
       const response = await fetch(ANALYZE_URL, {
@@ -1172,7 +1202,6 @@ export default function App() {
       setPage("results");
       window.scrollTo(0, 0);
 
-      // If user already picked HI/MR/GU on the home page before uploading, translate immediately
       if (language !== "EN") {
         handleLanguageChange(language);
       }
@@ -1234,25 +1263,7 @@ export default function App() {
               </div>
             </section>
 
-            <section className="about-section" id="about">
-              <div className="section-wrap about-grid">
-                <div>
-                  <Label>{t.aboutEyebrow}</Label>
-                  <h2>{t.aboutTitle}</h2>
-                </div>
-                <div className="about-content">
-                  <div className="about-monogram">
-                    <Leaf size={29} strokeWidth={1.4} />
-                  </div>
-                  <h3>
-                    Stochastic Linguistic
-                    <br />
-                    Arbitrage Engine
-                  </h3>
-                  <p>{t.aboutBody}</p>
-                </div>
-              </div>
-            </section>
+            <MeetSlaeSection language={language} />
 
             <section className="how-section" id="how">
               <div className="section-wrap">

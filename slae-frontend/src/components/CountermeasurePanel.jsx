@@ -9,6 +9,7 @@ function formatInr(val) {
 
 export default function CountermeasurePanel({
   threat,
+  technicalReason = "",
   matchedCountermeasures = [],
   translatedCountermeasuresMap = {},
   selectedIds = [],
@@ -19,8 +20,8 @@ export default function CountermeasurePanel({
 
   return (
     <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
-      {/* Collapsible Verbatim PDF Citation */}
-      {threat.verbatimQuote && (
+      {/* Collapsible Exact Policy Text & Rule Explanation */}
+      {(threat.verbatimQuote || technicalReason) && (
         <div
           style={{
             background: "#F9F8F2",
@@ -48,30 +49,39 @@ export default function CountermeasurePanel({
           >
             <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
               <Quote size={14} />
-              Verified Source Citation (Page {threat.pageNumber || "—"})
+              See exact wording in your policy (Page {threat.pageNumber || "—"})
             </span>
             {quoteOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
 
           {quoteOpen && (
-            <blockquote
-              style={{
-                margin: "8px 0 2px",
-                paddingLeft: "10px",
-                borderLeft: "3px solid #70866C",
-                fontSize: "12.5px",
-                fontStyle: "italic",
-                color: "#3A483C",
-                lineHeight: 1.5,
-              }}
-            >
-              “{threat.verbatimQuote}”
-            </blockquote>
+            <div style={{ marginTop: "8px" }}>
+              {threat.verbatimQuote && (
+                <blockquote
+                  style={{
+                    margin: "0 0 8px",
+                    paddingLeft: "10px",
+                    borderLeft: "3px solid #70866C",
+                    fontSize: "12.5px",
+                    fontStyle: "italic",
+                    color: "#3A483C",
+                    lineHeight: 1.5,
+                  }}
+                >
+                  “{threat.verbatimQuote}”
+                </blockquote>
+              )}
+              {technicalReason && (
+                <div style={{ fontSize: "11.5px", color: "#5E6E60", lineHeight: 1.45 }}>
+                  <strong>Rule summary:</strong> {technicalReason}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}
 
-      {/* Ranked Counterfactual Countermeasures for this Clause */}
+      {/* Consumer-Friendly Ways to Fix / Reduce This Risk */}
       {matchedCountermeasures.length > 0 && (
         <div
           style={{
@@ -95,12 +105,13 @@ export default function CountermeasurePanel({
             }}
           >
             <ShieldCheck size={15} />
-            <span>Prescriptive Countermeasures (Ranked by Salvage Recovery)</span>
+            <span>Smart Ways to Protect Yourself</span>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             {matchedCountermeasures.map((cm) => {
-              const isSelected = selectedIds.includes(cm.id);
+              const selectionKey = `${threat.id}::${cm.id}`;
+              const isSelected = selectedIds.includes(selectionKey);
               const localized = translatedCountermeasuresMap[cm.id] || cm;
 
               return (
@@ -127,23 +138,23 @@ export default function CountermeasurePanel({
                       <div style={{ fontWeight: 700, fontSize: "13.5px", color: "#263629" }}>
                         {localized.title}
                       </div>
-                      <div style={{ fontSize: "12px", color: "#556658", marginTop: "3px", lineHeight: 1.45 }}>
+                      <div style={{ fontSize: "12.5px", color: "#4D5D50", marginTop: "3px", lineHeight: 1.45 }}>
                         {localized.description}
                       </div>
-                      <div style={{ fontSize: "11.5px", color: "#3A543F", marginTop: "4px" }}>
-                        <strong>Action:</strong> {localized.executionStep}
+                      <div style={{ fontSize: "12px", color: "#2F5237", marginTop: "5px" }}>
+                        <strong>How to do it:</strong> {localized.executionStep}
                       </div>
                     </div>
 
                     <button
                       type="button"
                       disabled={simulating}
-                      onClick={() => onToggleCountermeasure(cm.id)}
+                      onClick={() => onToggleCountermeasure(selectionKey)}
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
                         gap: "5px",
-                        padding: "6px 11px",
+                        padding: "6px 12px",
                         borderRadius: "8px",
                         border: isSelected ? "1px solid #355E3F" : "1px solid #70866C",
                         background: isSelected ? "#3D6B48" : "#F6F9F4",
@@ -155,11 +166,11 @@ export default function CountermeasurePanel({
                       }}
                     >
                       {isSelected ? <Check size={14} /> : <Plus size={14} />}
-                      <span>{isSelected ? "Applied" : "Simulate Fix"}</span>
+                      <span>{isSelected ? "Applied" : "Try This Fix"}</span>
                     </button>
                   </div>
 
-                  {/* Quantitative Impact Badges */}
+                  {/* Plain-English Benefit & Cost Tags */}
                   <div
                     style={{
                       display: "flex",
@@ -173,35 +184,23 @@ export default function CountermeasurePanel({
                       style={{
                         background: "#E7F3E5",
                         color: "#2E603A",
-                        padding: "2px 8px",
+                        padding: "3px 8px",
                         borderRadius: "6px",
                         fontWeight: 700,
                       }}
                     >
-                      +{cm.deltaTevPoints} TEV pts (+{formatInr(cm.expectedSalvageGainInr)} salvage)
+                      +{cm.deltaTevPoints} Safety Score · Protects ~{formatInr(cm.expectedSalvageGainInr)} / claim
                     </span>
                     <span
                       style={{
                         background: "#F2F3EE",
                         color: "#4E5C50",
-                        padding: "2px 8px",
+                        padding: "3px 8px",
                         borderRadius: "6px",
                       }}
                     >
-                      Est. Cost: {cm.estimatedAnnualCostInr === 0 ? "₹0 (Statutory Right)" : `${formatInr(cm.estimatedAnnualCostInr)}/yr`}
+                      Cost: {cm.estimatedAnnualCostInr === 0 ? "Free (Your IRDAI Right)" : `~${formatInr(cm.estimatedAnnualCostInr)}/yr`}
                     </span>
-                    {cm.irdaiReference && (
-                      <span
-                        style={{
-                          background: "#F5F2EA",
-                          color: "#6B5E42",
-                          padding: "2px 8px",
-                          borderRadius: "6px",
-                        }}
-                      >
-                        {cm.irdaiReference}
-                      </span>
-                    )}
                   </div>
                 </div>
               );

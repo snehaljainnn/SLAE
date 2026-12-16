@@ -30,13 +30,13 @@ export default function PolicyContextBar({ policyContext, setPolicyContext }) {
         }}
       >
         <SlidersHorizontal size={15} />
-        <span>ACTUARIAL SIMULATION PARAMETERS (OPTIONAL)</span>
+        <span>YOUR COVERAGE DETAILS (OPTIONAL)</span>
       </div>
 
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))",
           gap: "10px",
           alignItems: "center",
         }}
@@ -60,6 +60,28 @@ export default function PolicyContextBar({ policyContext, setPolicyContext }) {
             <option value={1000000}>₹10,00,000</option>
             <option value={2500000}>₹25,00,000</option>
             <option value={5000000}>₹50,00,000</option>
+          </select>
+        </label>
+
+        <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", color: "#58685A" }}>
+          <span>Policy Tenure</span>
+          <select
+            value={policyContext.policyTenureYears || 5}
+            onChange={(e) => updateField("policyTenureYears", Number(e.target.value))}
+            style={{
+              padding: "7px 10px",
+              borderRadius: "8px",
+              border: "1px solid #CBD5C3",
+              background: "#FFFFFF",
+              color: "#29352B",
+              fontSize: "13px",
+            }}
+          >
+            <option value={1}>1 Year</option>
+            <option value={3}>3 Years</option>
+            <option value={5}>5 Years</option>
+            <option value={10}>10 Years</option>
+            <option value={20}>20 Years</option>
           </select>
         </label>
 
